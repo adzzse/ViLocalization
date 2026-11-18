@@ -3,8 +3,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { extractMv, loadMv, rebuildMv } from './rpg_maker_mv.mjs';
-import { validateMv } from './mv_text.mjs';
+import { isDeepStrictEqual } from 'node:util';
+import { extractMv, loadMv, mvLineError, rebuildMv } from './rpg_maker_mv.mjs';
+import { jsonDocument, mvBraceText, validateMv } from './mv_text.mjs';
+import { pruneBuilds } from './preview-builds.mjs';
 
 export const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const readJson = file => JSON.parse(decodeUtf8(fs.readFileSync(file)));
@@ -19,9 +21,21 @@ function decodeUtf8(bytes) {
 }
 
 function write(file, value) {
-  const temp = file + '.tmp';
-  fs.writeFileSync(temp, value, { flag: 'wx' });
-  fs.renameSync(temp, file);
+  const staging = fs.mkdtempSync(path.join(path.dirname(file), '.write-'));
+  let failure;
+  try {
+    const temp = path.join(staging, path.basename(file));
+    fs.writeFileSync(temp, value, { flag: 'wx' });
+    fs.renameSync(temp, file);
+  } catch (error) {
+    failure = error;
+  }
+  try { fs.rmSync(staging, { recursive: true, force: true }); }
+  catch (cleanup) {
+    if (failure) throw new Error(`${failure.message}; staging directory not removed: ${staging}; cleanup: ${cleanup.message}`);
+    throw cleanup;
+  }
+  if (failure) throw failure;
 }
 
 export function initProject(slug, language, base = path.join(ROOT, 'projects')) {
@@ -71,15 +85,16 @@ export function extractFlatJson(work, input) {
 }
 
 function readRows(file) {
-  return decodeUtf8(fs.readFileSync(file)).split(/\r?\n/).flatMap((line, i) => {
+  const text = decodeUtf8(fs.readFileSync(file)).replace(/^\uFEFF/, '');
+  return text.split(/\r?\n/).flatMap((line, i) => {
     if (!line.trim()) return [];
-    try { return [JSON.parse(line)]; }
-    catch { return fail(`${file}:${i + 1}: invalid JSON`); }
+    if (line.startsWith('\uFEFF')) return fail(`${file}:${i + 1}: invalid JSON`);
+    try { return [jsonDocument(Buffer.from(line, 'utf8')).value]; }
+    catch (error) { return fail(`${file}:${i + 1}: ${error.message}`); }
   });
 }
 
-function loadCorpus(work) {
-  const rows = readRows(path.join(work, 'corpus.jsonl'));
+function validateCorpus(rows) {
   const ids = new Set();
   for (const row of rows) {
     if (!row || typeof row.id !== 'string' || !row.id || /[\r\n\0]/.test(row.id) || ids.has(row.id) ||
@@ -88,6 +103,11 @@ function loadCorpus(work) {
     }
     ids.add(row.id);
   }
+}
+
+function loadCorpus(work) {
+  const rows = readRows(path.join(work, 'corpus.jsonl'));
+  validateCorpus(rows);
   const project = readJson(path.join(work, 'project.json'));
   if (project.adapter === 'flat-json') {
     const bytes = fs.readFileSync(path.join(work, 'original/strings.json'));
@@ -117,20 +137,26 @@ const escapeRegex = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const matches = (text, regex) => text.match(regex) || [];
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-export function validateTranslation(source, target, config) {
+const defaultBracePattern = String.raw`\$?\{[^{}\r\n]+\}`;
+
+export function validateTranslation(source, target, config, options = {}) {
   const errors = [];
   if (!target.trim() && source.trim()) errors.push('empty translation');
   const tags = new RegExp('<\\/?(?:' + config.tag_names.map(escapeRegex).join('|') + ')(?:[\\s=][^>]*)?\\/?>', 'gi');
   if (!equal(matches(source, tags), matches(target, tags))) errors.push('tag sequence/attributes changed');
-  const printf = /%%|%(?:[1-9][0-9]*\$)?[-+ #0]*(?:[0-9]+|\*)?(?:\.[0-9*]+)?[sdifuxXoegGc]/g;
-  const sourceArgs = matches(source, printf);
-  const targetArgs = matches(target, printf);
-  if (!equal([...sourceArgs].sort(), [...targetArgs].sort())) errors.push('printf tokens changed');
-  const unnumbered = args => args.filter(token => token !== '%%' && !/^%[1-9][0-9]*\$/.test(token));
-  if (!equal(unnumbered(sourceArgs), unnumbered(targetArgs))) errors.push('unnumbered printf argument order changed');
+  if (options.printf !== false) {
+    const printf = /%%|%(?:[1-9][0-9]*\$)?[-+ #0]*(?:[0-9]+|\*)?(?:\.[0-9*]+)?[sdifuxXoegGc]/g;
+    const sourceArgs = matches(source, printf);
+    const targetArgs = matches(target, printf);
+    if (!equal([...sourceArgs].sort(), [...targetArgs].sort())) errors.push('printf tokens changed');
+    const unnumbered = args => args.filter(token => token !== '%%' && !/^%[1-9][0-9]*\$/.test(token));
+    if (!equal(unnumbered(sourceArgs), unnumbered(targetArgs))) errors.push('unnumbered printf argument order changed');
+  }
   for (const pattern of config.protected_patterns) {
     const regex = new RegExp(pattern, 'g');
-    if (!equal(matches(source, regex).sort(), matches(target, regex).sort())) errors.push('protected token changed: ' + pattern);
+    const masked = options.braceTexts && pattern === defaultBracePattern;
+    if (!equal(matches(masked ? options.braceTexts.source : source, regex).sort(),
+               matches(masked ? options.braceTexts.target : target, regex).sort())) errors.push('protected token changed: ' + pattern);
   }
   for (const pattern of config.ordered_patterns) {
     const regex = new RegExp(pattern, 'g');
@@ -142,8 +168,7 @@ export function validateTranslation(source, target, config) {
   return errors;
 }
 
-function loadManifest(work, corpus) {
-  const manifest = readJson(path.join(work, 'B/manifest.json'));
+function loadManifest(work, corpus, manifest = readJson(path.join(work, 'B/manifest.json'))) {
   const expected = new Set(corpus.filter(row => row.en.trim()).map(row => row.id));
   const assigned = new Set();
   const names = new Set();
@@ -159,18 +184,81 @@ function loadManifest(work, corpus) {
   return { manifest, expected };
 }
 
+export function appendBatch(work, selection) {
+  const name = path.basename(selection, '.jsonl');
+  const type = /^b\d+_(dialogue|choices|text)$/.exec(name)?.[1];
+  if (!type || path.extname(selection) !== '.jsonl') fail('Name the selection bNNN_dialogue.jsonl, bNNN_choices.jsonl or bNNN_text.jsonl.');
+  const { rows, project } = loadCorpus(work);
+  if (project.adapter !== null) fail('append-batch is for custom adapters. Use the engine extractor for managed sources.');
+  const additions = readRows(selection);
+  validateCorpus(additions);
+  const kind = { dialogue: 'dlg', choices: 'choice', text: 'text' }[type];
+  if (!additions.length || additions.some(row => row.kind !== kind || !row.en.trim() || row.vi !== '')) {
+    fail('Selection must contain non-empty source rows of the batch kind with blank vi.');
+  }
+
+  const ids = additions.map(row => row.id);
+  const batch = { name, type, lines: ids.length, chars: additions.reduce((sum, row) => sum + row.en.length, 0), ids };
+  const manifestFile = path.join(work, 'B/manifest.json');
+  const manifest = readJson(manifestFile);
+  const listed = manifest.find(item => item.name === name);
+  const byId = new Map(rows.map(row => [row.id, row]));
+  const found = additions.filter(row => byId.has(row.id));
+  if (found.some(row => !isDeepStrictEqual(row, byId.get(row.id)))) fail('Selection disagrees with existing corpus rows.');
+  if (listed) {
+    loadManifest(work, rows, manifest);
+    if (!equal(listed.ids, ids) || found.length !== additions.length) fail('Batch name is already used by a different selection.');
+  } else {
+    const newIds = new Set(ids);
+    loadManifest(work, rows.filter(row => !newIds.has(row.id)), manifest);
+    if (found.length && !equal(rows.slice(-ids.length).map(row => row.id), ids)) fail('Selection overlaps an unfinished corpus update.');
+  }
+
+  const batchFile = path.join(work, 'B', name + '.txt');
+  const escape = value => String(value ?? '').replace(/\\/g, '\\\\').replace(/\r/g, '\\r').replace(/\n/g, '\\n');
+  let previous;
+  const body = additions.map(row => {
+    const context = escape((kind === 'text' ? row.group ?? row.scene : row.scene) ?? name);
+    const header = context === previous ? '' : `## ${kind === 'text' ? 'NHÓM' : 'CẢNH'} ${context}\n\n`;
+    previous = context;
+    return `${header}@${row.id}${row.speaker ? ' | ' + escape(row.speaker) : ''}\nEN: ${escape(row.en)}\nVI: \n\n`;
+  }).join('');
+  if (fs.existsSync(batchFile)) {
+    if (!listed && decodeUtf8(fs.readFileSync(batchFile)) !== body) fail('Batch text already exists with different contents.');
+  } else {
+    write(batchFile, body);
+  }
+  if (listed) return { name, lines: ids.length, appended: false };
+  if (!found.length) {
+    const corpusFile = path.join(work, 'corpus.jsonl');
+    const bytes = fs.readFileSync(corpusFile);
+    const suffix = (bytes.length && bytes.at(-1) !== 10 ? '\n' : '') + additions.map(row => JSON.stringify(row) + '\n').join('');
+    write(corpusFile, Buffer.concat([bytes, Buffer.from(suffix)]));
+  }
+  // Publish manifest last so rerunning the same selection can finish an interrupted append.
+  write(manifestFile, json([...manifest, batch]));
+  return { name, lines: ids.length, appended: true };
+}
+
 export function inspectProject(work) {
   const { rows: corpus, project } = loadCorpus(work);
   const { manifest, expected } = loadManifest(work, corpus);
   const byId = new Map(corpus.map(row => [row.id, row]));
   const config = readJson(path.join(work, 'qa.json'));
+  const printfIds = config.printf_ids;
+  if (printfIds !== undefined && (!Array.isArray(printfIds) || printfIds.some(id => typeof id !== 'string' || !id) ||
+      new Set(printfIds).size !== printfIds.length || printfIds.some(id => !byId.has(id)))) {
+    fail('qa.json printf_ids must list distinct existing non-empty IDs.');
+  }
+  const printf = printfIds === undefined ? undefined : new Set(printfIds);
+  const batches = new Map(manifest.map(batch => [batch.name, new Set(batch.ids)]));
   const edits = new Map();
   for (const file of fs.readdirSync(path.join(work, 'E')).filter(name => name.endsWith('.jsonl')).sort()) {
-    const batch = manifest.find(item => file.startsWith(item.name + '.'));
+    const batch = batches.get(file.split('.', 1)[0]);
     if (!batch) fail('Edit file has no matching batch: ' + file);
     const seen = new Set();
     for (const row of readRows(path.join(work, 'E', file))) {
-      if (!row || typeof row.vi !== 'string' || !batch.ids.includes(row.id) || seen.has(row.id)) fail('Invalid, extra or duplicate edit in ' + file);
+      if (!row || typeof row.vi !== 'string' || !batch.has(row.id) || seen.has(row.id)) fail('Invalid, extra or duplicate edit in ' + file);
       seen.add(row.id);
       edits.set(row.id, row.vi);
     }
@@ -182,10 +270,15 @@ export function inspectProject(work) {
     if (!edits.has(id)) { errors.push(id + ': missing translation'); continue; }
     const value = edits.get(id);
     const row = byId.get(id);
-    errors.push(...validateTranslation(row.en, value, config).map(error => id + ': ' + error));
+    const options = {};
+    if (project.adapter === 'rpg-maker-mv') options.braceTexts = { source: mvBraceText(row.en), target: mvBraceText(value) };
+    if (printf && !printf.has(id)) options.printf = false;
+    errors.push(...validateTranslation(row.en, value, config, options).map(error => id + ': ' + error));
     if (project.adapter === 'rpg-maker-mv') {
       const mv = validateMv(row.en, value);
       errors.push(...mv.errors.map(error => id + ': ' + error));
+      const lineError = mvLineError(row, value);
+      if (lineError) errors.push(id + ': ' + lineError);
       warnings.push(...mv.warnings.map(warning => id + ': ' + warning));
       if ((row.forbidden || '').split('').some(c => value.includes(c))) errors.push(id + ': source delimiter introduced');
     }
@@ -195,7 +288,9 @@ export function inspectProject(work) {
     }
     translations[id] = value;
   }
-  return { total: expected.size, translated: edits.size, errors, warnings, translations, corpus, manifest, language: project.source_language };
+  const pending = manifest.find(batch => batch.ids.some(id => !edits.has(id)));
+  const nextBatch = pending ? { name: pending.name, missing: pending.ids.filter(id => !edits.has(id)).length } : null;
+  return { total: expected.size, translated: edits.size, errors, warnings, nextBatch, translations, corpus, manifest, language: project.source_language };
 }
 
 function checked(work) {
@@ -247,8 +342,7 @@ function exportDialogue(work) {
   return file;
 }
 
-export function finalize(work) {
-  const result = checked(work);
+function writeFinal(work, result) {
   const report = renderDialogue(work, result);
   write(path.join(work, 'final.json'), json(result.translations));
   const summary = { entries: Object.keys(result.translations).length, errors: 0 };
@@ -259,13 +353,18 @@ export function finalize(work) {
   return summary;
 }
 
-export function rebuild(work) {
+export function finalize(work) {
+  return writeFinal(work, checked(work));
+}
+
+function rebuildAdapter(work) {
   const project = readJson(path.join(work, 'project.json'));
   if (!['flat-json', 'rpg-maker-mv'].includes(project.adapter)) fail('This project needs an engine-specific rebuild adapter. See docs/workflow.md.');
-  const { translations } = checked(work);
-  const final = readJson(path.join(work, 'final.json'));
-  if (!equal(final, translations)) fail('final.json is stale or modified. Run finalize again.');
-  if (project.adapter === 'rpg-maker-mv') return rebuildMv(work, final);
+  return project.adapter;
+}
+
+function writeBuild(work, adapter, final) {
+  if (adapter === 'rpg-maker-mv') return rebuildMv(work, final);
   const bytes = fs.readFileSync(path.join(work, 'original/strings.json'));
   const table = parseTable(bytes);
   const output = render(bytes, table, final);
@@ -275,11 +374,28 @@ export function rebuild(work) {
   return file;
 }
 
-function main() {
+export function rebuild(work) {
+  const adapter = rebuildAdapter(work);
+  const { translations } = checked(work);
+  const final = readJson(path.join(work, 'final.json'));
+  if (!equal(final, translations)) fail('final.json is stale or modified. Run finalize again.');
+  return writeBuild(work, adapter, final);
+}
+
+export function build(work) {
+  const adapter = rebuildAdapter(work);
+  const result = checked(work);
+  const summary = writeFinal(work, result);
+  return { ...summary, warnings: result.warnings.length, first_warnings: result.warnings.slice(0, 10),
+    artifact: writeBuild(work, adapter, result.translations) };
+}
+
+async function main() {
   const [command, input, extra, ...rest] = process.argv.slice(2);
-  const arity = { init: 2, extract: 2, 'extract-mv': 2, batch: 1, 'export-dialogue': 1, check: 1, status: 1, finalize: 1, rebuild: 1 };
-  if (!(command in arity) || rest.length || process.argv.slice(3).length !== arity[command]) {
-    fail('Usage: workflow.mjs init <slug> <source-language> | extract <project> <flat-json> | extract-mv <project> <www-directory> | batch|export-dialogue|check|status|finalize|rebuild <project>');
+  const arity = { init: 2, extract: 2, 'extract-mv': 2, batch: 1, 'append-batch': 2, 'export-dialogue': 1, check: 1, status: 1,
+    finalize: 1, rebuild: 1, build: 1, 'prune-builds': extra === '--apply' ? 2 : 1 };
+  if (!Object.hasOwn(arity, command) || rest.length || process.argv.slice(3).length !== arity[command]) {
+    fail('Usage: workflow.mjs init <slug> <source-language> | extract <project> <flat-json> | extract-mv <project> <www-directory> | append-batch <project> <bNNN_type.jsonl> | prune-builds <project> [--apply] | batch|export-dialogue|check|status|finalize|rebuild|build <project>');
   }
   const work = path.resolve(input);
   switch (command) {
@@ -287,15 +403,18 @@ function main() {
     case 'extract': return extractFlatJson(work, path.resolve(extra));
     case 'extract-mv': return extractMv(work, path.resolve(extra));
     case 'batch': return buildBatches(work).map(({ name, lines }) => ({ name, lines }));
+    case 'append-batch': return appendBatch(work, path.resolve(extra));
     case 'export-dialogue': return exportDialogue(work);
     case 'check': { const { total, translated, warnings } = checked(work); return { total, translated, errors: 0, warnings: warnings.length, first_warnings: warnings.slice(0, 10) }; }
-    case 'status': { const { total, translated, errors, warnings } = inspectProject(work); return { total, translated, errors: errors.length, first_errors: errors.slice(0, 10), warnings: warnings.length, first_warnings: warnings.slice(0, 10) }; }
+    case 'status': { const { total, translated, errors, warnings, nextBatch } = inspectProject(work); return { total, translated, next_batch: nextBatch, errors: errors.length, first_errors: errors.slice(0, 10), warnings: warnings.length, first_warnings: warnings.slice(0, 10) }; }
     case 'finalize': return finalize(work);
     case 'rebuild': return rebuild(work);
+    case 'build': return build(work);
+    case 'prune-builds': return pruneBuilds(work, extra === '--apply');
   }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try { console.log(main()); }
+  try { console.log(await main()); }
   catch (error) { console.error(error.message); process.exitCode = 1; }
 }

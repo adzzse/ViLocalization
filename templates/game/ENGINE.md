@@ -9,7 +9,12 @@ Giữ source và ID ổn định; thêm speaker/scene/order từ bằng chứng 
 Mỗi vị trí xuất hiện có ID riêng, kể cả khi nội dung giống nhau.
 
 ## Font và layout
-Kiểm tra đầy đủ dấu tiếng Việt, NFC, font fallback, độ rộng hộp thoại, số dòng và phụ đề.
+- Font thực tế của thoại, tên nhân vật và UI. Ghi file/asset và fallback theo từng vùng.
+- Kiểm tra độ phủ. Ghi kết quả `cmap` hoặc bảng glyph cho chữ Việt NFC và ký tự từ
+  corpus, mã còn thiếu và font cung cấp chúng.
+- Nhập tên hoặc text runtime (nếu có). Ghi chuỗi thử NFC/NFD, kết quả và phần còn chờ.
+
+Kiểm độ rộng hộp thoại, số dòng và phụ đề.
 Giới hạn ký tự không thay thế đo độ rộng thực tế.
 
 ## Cài, rollback và cập nhật game

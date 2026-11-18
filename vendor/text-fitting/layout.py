@@ -74,9 +74,9 @@ def _atomize(flat):
                 seps.append("")
                 lead = ""
         elif atoms:
-            seps[-1] = part
+            seps[-1] += part  # adjacent space/full-width runs form one gap
         else:
-            lead = part
+            lead += part
     if seps:
         seps[-1] = ""
     return atoms, seps

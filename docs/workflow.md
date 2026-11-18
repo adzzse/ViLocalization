@@ -16,8 +16,8 @@ corpus, E/, build/ và ghi chú sống trong project. Chỉ làm việc với fi
 | Cẩm nang | Xưng hô có hướng, giọng văn, glossary, tên riêng | STYLE_GUIDE.md được điền cho chính game này |
 | Pilot | Một cảnh liên tục và UI có biến/thẻ; dựng và thử trong game | Token đúng; font và layout chấp nhận được trước khi dịch rộng |
 | Dịch | Đọc theo cảnh, giữ câu nguồn, viết JSONL theo batch | Mỗi ID có bản dịch; chỗ chưa chắc nằm trong followups.md |
-| QA | Cấu trúc, rồi nghĩa/xưng hô/thuật ngữ trên toàn bộ bản dịch | check không lỗi + ghi lại rà nội dung |
-| Build | finalize, rebuild vào build/ | Đọc ngược bản dựng khớp final; file ngoài phạm vi không đổi |
+| QA | Rà nghĩa theo cảnh, kiểm chữ và bố cục ở phần vừa đổi | Ghi phần đã rà và các trường hợp hiển thị đã thử |
+| Build | `build` hoặc `finalize` và writer riêng | QA cấu trúc đạt, đọc ngược khớp final, file ngoài phạm vi không đổi |
 | Playtest/patch | Thử UI, thoại, save/load, phụ đề; chuẩn bị rollback | Ghi cảnh đã thử, hash gốc, file patch, giới hạn còn lại |
 
 Chỉ cài vào game hoặc phát hành khi nằm trong yêu cầu hiện tại. Giữ game đóng
@@ -60,8 +60,8 @@ Phần chuẩn bị chạy bằng Node.js 22+ và công cụ của engine. Chạ
    phần cẩm nang liên quan và `dialogue.source.txt` để đối chiếu. Agent dịch từ
    nguyên văn và lưu theo ID vào `E/`.
 5. **Dựng và đóng gói.** Dùng các lệnh [QA và tiếp tục](#qa-và-tiếp-tục) sau khi agent
-   dịch và rà xong. Với engine riêng, dùng writer trong `ENGINE.md` thay cho lệnh
-   `rebuild` mặc định. Mở lại gói để đối chiếu danh sách tệp và hash, kèm hướng dẫn
+   dịch và rà xong. Với engine riêng, chạy `finalize` và writer trong `ENGINE.md`.
+   Mở lại gói để đối chiếu danh sách tệp và hash, kèm hướng dẫn
    phiên bản, cài đặt và hoàn tác.
 
 ## Corpus và bản dịch
@@ -94,23 +94,50 @@ Mỗi file có tối đa một dòng cho mỗi ID. File revision sắp xếp sau
 ví dụ part01 → part02; dùng số có cùng độ dài. Chỉ sửa những ID cần sửa ở revision sau.
 Xuống dòng thật dùng escape JSON `\n`; literal backslash+n dùng `\\n`.
 Không cần và không được chuyển escape thêm một lần sau JSON.parse.
+Bản đọc `B/*.txt` escape cả backslash, CR và LF (`\\`, `\r`, `\n`) để phân biệt
+xuống dòng thật với ký tự literal; `corpus.jsonl` vẫn là nguồn chính xác khi đối chiếu.
+Các lô đang dùng giữ nguyên; cách hiển thị mới áp dụng cho lần chia lô mới.
+
+Khi reader riêng tìm thêm chữ trong cùng phiên bản (`adapter: null`), xuất các
+occurrence đã xác minh vào JSONL theo schema corpus, để `vi` rỗng, giữ ngữ cảnh và
+metadata vị trí. Đặt tên mới theo loại lô, ví dụ `b012_text.jsonl`:
+
+```powershell
+node scripts/workflow.mjs append-batch projects/my-game D:/review/b012_text.jsonl
+```
+
+Lệnh thêm corpus, `B/b012_text.txt` và manifest. Giữ selection để chạy lại nếu bị
+ngắt giữa chừng. Mỗi project chạy tuần tự các lệnh ghi. Adapter/reader vẫn chịu
+trách nhiệm xác minh nguồn, token và loại mục trước khi nhập lô.
 
 ## QA và tiếp tục
 
 ```powershell
 node scripts/workflow.mjs status projects/my-game
-node scripts/workflow.mjs check projects/my-game
-node scripts/workflow.mjs finalize projects/my-game
-node scripts/workflow.mjs rebuild projects/my-game
+node scripts/workflow.mjs build projects/my-game
 ```
 
-`status` báo tiến độ kể cả khi còn thiếu. `check`/`finalize`/`rebuild` trả mã lỗi khác 0
-khi chưa hợp lệ. Gate kiểm tra coverage manifest, ID sai/lặp, JSON lỗi, giá trị không
+`status` báo tiến độ, lô đầu tiên còn thiếu bản dịch và các lỗi cần xem. Với JSON
+phẳng và RPG Maker MV, `build` chạy QA, ghi `final.json` và dựng output trong một
+lượt. Với engine riêng, chạy `finalize` để QA và ghi final rồi chạy writer trong
+`ENGINE.md`. Dùng `check` khi chỉ cần chẩn đoán QA và `rebuild` khi cần dựng lại
+từ final đã chốt. QA trả mã lỗi khác 0 khi chưa hợp lệ. Gate kiểm tra coverage
+manifest, ID sai/lặp, JSON lỗi, giá trị không
 phải string, UTF-8 lỗi, bản dịch rỗng, placeholder phân biệt hoa/thường, thẻ theo thứ tự/thuộc tính,
 timing, mã điều khiển và xuống dòng. `finalize` không dùng bản cũ để lấp dòng thiếu.
 `rebuild` chặn final.json cũ hoặc đã bị sửa ngoài luồng và kiểm tra hash nguồn/corpus.
 Printf không đánh số (`%s`, `%d`) phải giữ thứ tự đối số; dạng đánh số (`%1$s`, `%2$d`)
 được đổi vị trí. Literal `%%` được giữ riêng, không coi phần sau là một đối số mới.
+Có thể giới hạn kiểm printf theo đúng trường game định dạng:
+
+```json
+{ "printf_ids": ["menu:score", "battle:turn"] }
+```
+
+Khi khóa vắng, mọi ID được kiểm printf như trước. Khi có, mảng phải gồm ID chuỗi không
+rỗng, tồn tại trong corpus và không trùng; mảng rỗng tắt kiểm printf toàn project.
+Người cấu hình xác định trường nào game thực sự đưa qua printf; QA MV vẫn kiểm `%1`
+độc lập.
 
 Khi QA đạt, `finalize` tự tạo `dialogue.txt` ở root project nếu có mục `dlg` trong
 manifest. File theo thứ tự lô, giữ cảnh, ID, người nói, nguyên văn và bản Việt đã chốt.
@@ -128,9 +155,37 @@ literal `tokens` trước pilot. Mặc định chưa bao phủ mọi ngữ pháp
 Rule có thể báo nhầm với dấu ngoặc trong văn tự nhiên: xác nhận đó là text hay mã
 trong ENGINE.md rồi sửa rule phù hợp. Rà ngữ nghĩa và font vẫn là bước riêng.
 
-Trước nghỉ, cập nhật PROGRESS.md: lô/file đang làm, kết quả check, cảnh đã playtest,
-followup và việc tiếp theo. Khi tiếp tục, đọc các file đó, xác nhận nguồn/phiên bản
-và chạy status; dịch các ID thiếu, không tái tạo batch hay chạy lại paid job mù quáng.
+Trước nghỉ, cập nhật `PROGRESS.md` với lô đang làm, bước tiếp theo, bản dựng đã
+xác minh và đường dẫn bằng chứng. Khi tiếp tục, dùng `status` để vào đúng lô,
+kiểm tra bản đang chạy từ process record nếu có, và đọc phần liên quan của
+`ENGINE.md` cùng cẩm nang trước khi dịch hoặc dựng tiếp.
+
+## Dọn bản thử cũ
+
+1. **Vừa dựng xong:** Giữ bản mới để kiểm tra và giữ hai bản đã xác minh gần nhất.
+2. **Đã chốt mốc:** Sau khi bản mới qua QA, đã thử phần thay đổi và đã ghi kết quả
+   vào `PROGRESS.md`, chạy xem trước. Dọn theo đợt khi dung lượng đáng thu hồi.
+3. **Hoàn tất dự án:** Rà lần cuối, giữ gói phát hành, bản rollback và hồ sơ bàn giao.
+
+Giữ bản thử đã xác minh gần nhất, bản đã xác minh liền trước để rollback, bản đang
+thử và các bản cần giữ để tái hiện lỗi. Với writer riêng có nhiều lần thử, dùng
+`build/preview-r<N>/`. Ghi SHA-256 của các file đóng gói cần dọn vào `build-report.json`,
+ví dụ `{"artifacts":{"game/Preview.exe":"<SHA-256>","pilot.pck":"<SHA-256>"}}`.
+Khi xác minh xong, ghi cùng bảng `artifacts` trong `verification.json` cùng kết quả
+và giới hạn kiểm chứng. Dùng đường dẫn tương đối trong bản thử và dấu `/`.
+Hỗ trợ payload `.exe`, `.pck`, `.zip`, `.7z`, `.asar` và báo cáo EXE/PCK của pilot cũ.
+
+```powershell
+node scripts/workflow.mjs prune-builds projects/my-game
+```
+
+Lệnh trên chỉ in danh sách và tổng byte. Đặt file `KEEP` cạnh báo cáo của bản cần
+giữ thêm. Đặt bản phát hành và backup ngoài các thư mục preview. Sau khi xem danh
+sách, dừng writer cho project rồi thêm `--apply` nếu muốn xóa các payload được liệt kê.
+Lệnh kiểm hash của hai bản giữ lại và các file sắp xóa, ghi `pruned.json` cạnh
+báo cáo trước khi xóa payload. Giữ log, báo cáo, nguồn và các file chưa được khai
+báo. `pruned.json` lưu vết việc dọn. Rollback dùng bản dựng hoặc backup còn giữ.
+Nếu gói đã cài hay bản cần tái hiện lỗi nằm trong danh sách, ghim nó trước khi dọn.
 
 ## Thêm adapter engine
 
@@ -147,8 +202,8 @@ Cho engine khác, viết reader/writer nhỏ cho đúng format được quan sá
 1. Sao lưu/hash toàn bộ file định thay; reader tạo corpus với vị trí, speaker/cảnh và thứ tự.
 2. Writer dùng corpus chưa đổi phải tái tạo byte gốc, hoặc kiểm tra decoded equality
    và giải thích các byte metadata khác. Lưu lệnh/hash/kết quả để phiên sau kiểm chứng được.
-3. Dùng `batch`/`check`/`finalize` chung. project.json để `adapter: null` cho đường custom;
-   `rebuild` tích hợp sẽ từ chối, nên chạy writer riêng đã ghi trong ENGINE.md.
+3. Dùng `batch` và `finalize` chung. Với `adapter: null`, mở rộng corpus qua
+   `append-batch` và chạy writer riêng đã ghi trong ENGINE.md.
 4. Writer đọc final.json, chỉ thay đúng vị trí, xuất vào build/, đọc lại để so với final
    và so sánh các trường ngoài text với nguồn. Giữ encoding, escape và code của engine.
 5. Thêm fixture round trip/QA của format vào tests/ rồi thử lô pilot trong game.

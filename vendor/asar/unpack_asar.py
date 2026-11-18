@@ -8,6 +8,7 @@ import re
 import shutil
 import struct
 import sys
+import tempfile
 import time
 
 
@@ -42,8 +43,6 @@ def read_header(archive: Path) -> tuple[dict, int]:
         if len(header_pickle) != header_size:
             raise ValueError("ASAR header is truncated")
 
-    if len(header_pickle) < 8:
-        raise ValueError("ASAR header pickle is too small")
     json_size = read_u32(header_pickle, 4)
     if json_size > len(header_pickle) - 8:
         raise ValueError("ASAR JSON header is truncated")
@@ -85,13 +84,20 @@ def copy_range(handle, out_path: Path, offset: int, size: int):
     out_path.parent.mkdir(parents=True, exist_ok=True)
     remaining = size
     handle.seek(offset)
-    with out_path.open("wb") as out:
+    with out_path.open("xb") as out:
         while remaining:
             chunk = handle.read(min(CHUNK_SIZE, remaining))
             if not chunk:
                 raise EOFError(f"unexpected EOF while extracting {out_path}")
             out.write(chunk)
             remaining -= len(chunk)
+
+
+def copy_sidecar(source: Path, out_path: Path):
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with source.open("rb") as src, out_path.open("xb") as out:
+        shutil.copyfileobj(src, out)
+    shutil.copystat(source, out_path)
 
 
 def extract(archive: Path, output: Path, unpacked_dir: Path | None = None) -> int:
@@ -110,7 +116,7 @@ def extract(archive: Path, output: Path, unpacked_dir: Path | None = None) -> in
         paths.add(portable_path)
         if "link" in entry:
             raise ValueError(f"ASAR links require an engine-specific adapter: {rel}")
-        size = entry.get("size", 0)
+        size = entry.get("size")
         if type(size) is not int or size < 0:
             raise ValueError(f"invalid ASAR entry size: {rel}")
         if entry.get("unpacked"):
@@ -121,7 +127,7 @@ def extract(archive: Path, output: Path, unpacked_dir: Path | None = None) -> in
                 raise ValueError(f"ASAR sidecar size does not match header: {rel}")
             planned.append((destination, 0, 0, source))
             continue
-        raw_offset = entry.get("offset", "0")
+        raw_offset = entry.get("offset")
         if type(raw_offset) not in (str, int) or not str(raw_offset).isascii() or not str(raw_offset).isdigit():
             raise ValueError(f"invalid ASAR entry range: {rel}")
         offset = data_offset + int(raw_offset)
@@ -130,29 +136,36 @@ def extract(archive: Path, output: Path, unpacked_dir: Path | None = None) -> in
         planned.append((destination, offset, size, None))
     if any(str(parent).casefold() in paths for destination, *_ in planned for parent in destination.parents):
         raise ValueError("ASAR output file/directory paths collide")
-    output.mkdir(parents=True)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output_root = output.resolve()
 
     start = time.time()
     extracted = 0
     copied_bytes = 0
-    with archive.open("rb") as handle:
-        for index, (out_path, offset, size, source) in enumerate(planned, 1):
-            if source is not None:
-                out_path.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(source, out_path)
-                extracted += 1
-                continue
-            copy_range(handle, out_path, offset, size)
-            extracted += 1
-            copied_bytes += size
-            if index % 250 == 0 or index == len(entries):
-                elapsed = max(time.time() - start, 0.1)
-                mib = copied_bytes / (1024 * 1024)
-                print(
-                    f"progress {index}/{len(entries)} files | {mib:.1f} MiB | "
-                    f"{mib / elapsed:.1f} MiB/s",
-                    flush=True,
-                )
+    with tempfile.TemporaryDirectory(prefix=".asar-extract-", dir=output.parent) as directory:
+        stage = Path(directory)
+        staged = [(stage / destination.relative_to(output_root), offset, size, source)
+                  for destination, offset, size, source in planned]
+        with archive.open("rb") as handle:
+            for index, (out_path, offset, size, source) in enumerate(staged, 1):
+                if source is not None:
+                    copy_sidecar(source, out_path)
+                    extracted += 1
+                else:
+                    copy_range(handle, out_path, offset, size)
+                    extracted += 1
+                    copied_bytes += size
+                if index % 250 == 0 or index == len(staged):
+                    elapsed = max(time.time() - start, 0.1)
+                    mib = copied_bytes / (1024 * 1024)
+                    print(
+                        f"progress {index}/{len(staged)} files | {mib:.1f} MiB | "
+                        f"{mib / elapsed:.1f} MiB/s",
+                        flush=True,
+                    )
+        if output.exists() or output.is_symlink():
+            raise FileExistsError(f"Use a new output directory: {output}")
+        stage.rename(output)
 
     print(f"archive: {archive}")
     print(f"output: {output}")

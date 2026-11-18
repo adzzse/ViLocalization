@@ -4,9 +4,12 @@ import * as fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { ROOT, initProject, buildBatches, inspectProject, finalize, rebuild } from '../scripts/workflow.mjs';
+import { pathToFileURL } from 'node:url';
+import { ROOT, initProject, buildBatches, inspectProject, finalize, rebuild, build, validateTranslation } from '../scripts/workflow.mjs';
 import { extractMv, loadMv } from '../scripts/rpg_maker_mv.mjs';
-import { jsonDocument, renderDocument, validateMv } from '../scripts/mv_text.mjs';
+import { jsonDocument, renderDocument, validateMv, mvBraceText } from '../scripts/mv_text.mjs';
+
+const qaConfig = JSON.parse(fs.readFileSync(path.join(ROOT, 'templates/game/qa.json'), 'utf8'));
 
 const read = file => JSON.parse(fs.readFileSync(file, 'utf8'));
 const save = (file, value) => fs.writeFileSync(file, JSON.stringify(value));
@@ -61,6 +64,18 @@ test('MV lossless JSON spans preserve BOM, CRLF, unsafe integers and reject dupl
   assert.throws(() => jsonDocument(Buffer.from([0xff])), /encoded data/);
 });
 
+test('MV document rendering preserves every untouched byte around two replacements', () => {
+  const bytes = Buffer.from('\uFEFF{\r\n  "big": 9007199254740993123,\r\n  "first": "Same",\r\n  "second": "Same",\r\n  "outside": "Keep"\r\n}\r\n');
+  const doc = jsonDocument(bytes);
+  assert.deepEqual(renderDocument(doc, new Map()), bytes);
+  const short = 'Chào "bạn"';
+  const long = 'Một câu dài hơn nhiều với "ngoặc kép" và tiếng Việt.';
+  const output = renderDocument(doc, new Map([['["first"]', short], ['["second"]', long]]));
+  const expected = Buffer.from('\uFEFF{\r\n  "big": 9007199254740993123,\r\n  "first": ' + JSON.stringify(short)
+    + ',\r\n  "second": ' + JSON.stringify(long) + ',\r\n  "outside": "Keep"\r\n}\r\n');
+  assert.deepEqual(output, expected);
+});
+
 test('MV corpus groups messages, mirrors choices and selects only known display fields', t => {
   const f = fixture(t);
   assert.equal(f.report.identity, 'byte-identical');
@@ -80,8 +95,7 @@ test('MV pipeline rebuilds text, quest and plugin fields; ZIP is changed-only an
   const replacements = new Map([['Leave', 'Rời đi'], ['Main', 'Nhiệm vụ chính'], ['Side', 'Phụ'], ['Find herbs', 'Tìm thảo dược'], ['Required materials:', 'Nguyên liệu:']]);
   f.edits(text => replacements.get(text) ?? text.replace('\\c[2]Hello', '\\C[2]Xin chào'));
   assert.deepEqual(inspectProject(f.work).errors, []);
-  finalize(f.work);
-  const result = rebuild(f.work);
+  const { artifact: result } = build(f.work);
   assert.equal(result.changed_files, 3);
   const patched = fs.readFileSync(path.join(result.output, 'www/data/Map001.json'), 'utf8');
   const expected = f.mapBytes.toString().replace('\\\\c[2]Hello', '\\\\C[2]Xin chào').replace('"Leave"', '"Rời đi"').replace('"Leave"', '"Rời đi"');
@@ -172,6 +186,134 @@ test('MV corpus locations, source snapshots, live source and final edits are gua
   final[f.rows[0].id] = 'Different';
   save(finalFile, final);
   assert.throws(() => rebuild(f.work), /stale/);
+});
+
+test('MV extraction with invalid QA leaves a clean project that can be retried', t => {
+  let checked = false;
+  const f = fixture(t, ({ root, work }) => {
+    const qaFile = path.join(work, 'qa.json');
+    const projectFile = path.join(work, 'project.json');
+    const qaBytes = fs.readFileSync(qaFile);
+    const projectBytes = fs.readFileSync(projectFile);
+    fs.writeFileSync(qaFile, '{');
+    assert.throws(() => extractMv(work, root));
+    for (const target of ['original/mv', 'corpus.jsonl', 'mv-report.json']) {
+      assert.equal(fs.existsSync(path.join(work, target)), false, target);
+    }
+    assert.deepEqual(fs.readFileSync(projectFile), projectBytes);
+    assert.equal(fs.readFileSync(qaFile, 'utf8'), '{');
+    fs.writeFileSync(qaFile, qaBytes);
+    checked = true;
+  });
+  assert.ok(checked);
+  assert.equal(read(path.join(f.work, 'project.json')).adapter, 'rpg-maker-mv');
+  assert.equal(loadMv(f.work).rows.length, f.rows.length);
+});
+
+test('MV extraction rolls back a failed project publish and then succeeds', t => {
+  const f = fixture(t, ({ root, work }) => {
+    const sourceFile = path.join(root, 'data/Map001.json');
+    const sourceBytes = fs.readFileSync(sourceFile);
+    const code = `
+import fs from 'node:fs';
+import path from 'node:path';
+import { syncBuiltinESMExports } from 'node:module';
+const { extractMv } = await import(process.argv[1]);
+const work = process.argv[2];
+const root = process.argv[3];
+const projectFile = path.join(work, 'project.json');
+const qaFile = path.join(work, 'qa.json');
+const projectBytes = fs.readFileSync(projectFile);
+const qaBytes = fs.readFileSync(qaFile);
+const original = fs.renameSync;
+let fired = false;
+fs.renameSync = (from, to) => {
+  if (!fired && to === projectFile && String(from).includes('.mv-extract-')) {
+    fired = true;
+    const error = new Error('EIO: simulated publish failure');
+    error.code = 'EIO';
+    throw error;
+  }
+  return original(from, to);
+};
+syncBuiltinESMExports();
+try {
+  extractMv(work, root);
+  throw new Error('extractMv unexpectedly succeeded');
+} catch (error) {
+  if (error.code !== 'EIO') throw error;
+}
+fs.renameSync = original;
+syncBuiltinESMExports();
+if (!fired) throw new Error('simulated failure did not fire');
+for (const target of ['original/mv', 'corpus.jsonl', 'mv-report.json']) {
+  if (fs.existsSync(path.join(work, target))) throw new Error('published target remains: ' + target);
+}
+if (!fs.readFileSync(projectFile).equals(projectBytes)) throw new Error('project.json was not restored');
+if (!fs.readFileSync(qaFile).equals(qaBytes)) throw new Error('qa.json was not restored');
+`;
+    const result = spawnSync(process.execPath, ['--input-type=module', '-e', code,
+      pathToFileURL(path.join(ROOT, 'scripts/rpg_maker_mv.mjs')).href, work, root], { encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(fs.readFileSync(sourceFile), sourceBytes);
+  });
+  assert.equal(read(path.join(f.work, 'project.json')).adapter, 'rpg-maker-mv');
+  assert.equal(loadMv(f.work).rows.length, f.rows.length);
+});
+
+test('MV font-size brace codes are not mistaken for placeholders', t => {
+  const f = fixture(t, ({ root }) => {
+    const file = path.join(root, 'data/Map001.json');
+    const text = fs.readFileSync(file, 'utf8').replace('\\\\c[2]Hello \\\\V[1]\\\\C[0]', '\\\\{Hello\\\\}');
+    fs.writeFileSync(file, text);
+  });
+  const row = f.rows.find(r => r.en === '\\{Hello\\}\nSecond line.');
+  assert.ok(row);
+  f.edits(text => text === row.en ? '\\{Xin chào\\}\nDòng thứ hai.' : text);
+  assert.deepEqual(inspectProject(f.work).errors, []);
+  finalize(f.work);
+  f.edits(text => text === row.en ? '\\{Chào {Player}\\}\nDòng thứ hai.' : text, '02');
+  assert.throws(() => finalize(f.work), /protected token/);
+  assert.equal(mvBraceText('\\{Hi\\}'), '  Hi  ');
+  assert.equal(mvBraceText('\\\\{PLAYER}'), '\\\\{PLAYER}');
+  const plain = ['\\{Hello\\}', '\\{Xin chào\\}'];
+  assert.ok(validateTranslation(plain[0], plain[1], qaConfig).length);
+  assert.deepEqual(validateTranslation(plain[0], plain[1], qaConfig, {
+    braceTexts: { source: mvBraceText(plain[0]), target: mvBraceText(plain[1]) }
+  }), []);
+  const variable = ['\\{Hi {PLAYER}\\}', '\\{Chào {Player}\\}'];
+  assert.ok(validateTranslation(variable[0], variable[1], qaConfig, {
+    braceTexts: { source: mvBraceText(variable[0]), target: mvBraceText(variable[1]) }
+  }).some(error => error.includes('protected token')));
+  const literalSource = '\\\\{PLAYER}';
+  const literalTarget = '\\\\{player}';
+  assert.ok(validateTranslation(literalSource, literalTarget, qaConfig, {
+    braceTexts: { source: mvBraceText(literalSource), target: mvBraceText(literalTarget) }
+  }).some(error => error.includes('protected token')));
+});
+
+test('MV line-count errors are reported by check and block finalize', t => {
+  const f = fixture(t, ({ root, work }) => {
+    const file = path.join(root, 'data/Map001.json');
+    const map = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+    const list = map.events[1].pages[0].list;
+    const first = list.findIndex(command => command.code === 401);
+    list.splice(first + 1, 1);
+    list[first].parameters[0] = 'Hi';
+    fs.writeFileSync(file, JSON.stringify(map, null, 2));
+    const qaFile = path.join(work, 'qa.json');
+    save(qaFile, { ...read(qaFile), preserve_newlines: false });
+  });
+  const row = f.rows.find(r => r.kind === 'dlg');
+  f.edits(text => text === row.en ? 'Xin chào\nDòng thứ hai' : text);
+  const error = inspectProject(f.work).errors.find(message => message.startsWith(row.id) && message.includes('line count'));
+  assert.ok(error, inspectProject(f.work).errors.join('\n'));
+  assert.throws(() => finalize(f.work), /line count/);
+  f.edits(text => text === row.en ? 'Xin chào' : text, '02');
+  finalize(f.work);
+  const built = rebuild(f.work);
+  assert.equal(built.readback, 'verified');
+  assert.ok(fs.existsSync(path.join(built.output, 'www/data/Map001.json')));
 });
 
 test('MV extraction rejects mismatched choice mirrors and MZ sources before writing a snapshot', t => {

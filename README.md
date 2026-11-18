@@ -36,9 +36,7 @@ node scripts/workflow.mjs status projects/my-game
 
 ```powershell
 Copy-Item examples/flat-json/b001_text.part01.jsonl projects/my-game/E/
-node scripts/workflow.mjs check projects/my-game
-node scripts/workflow.mjs finalize projects/my-game
-node scripts/workflow.mjs rebuild projects/my-game
+node scripts/workflow.mjs build projects/my-game
 ```
 
 Kết quả ở `projects/my-game/build/strings.vi.json`; nguồn trong `original/` không bị thay. `en` trong corpus là tên trường kế thừa của VH, chứa nguyên văn ngôn ngữ nguồn bất kỳ. Thay `en` ở lệnh init bằng `ja`, `ko`, `zh-CN`… theo game.
@@ -55,6 +53,7 @@ Skill hiện tại dùng thêm census/coverage, canary, rà thoại theo cảnh,
 - `node scripts/workflow.mjs extract-mv`: đọc RPG Maker MV, gồm thoại/choice/database, Galv quests và các tham số plugin được chọn; `rebuild` xuất patch ZIP kèm hash. Xem [phạm vi và lệnh MV](docs/tools.md#rpg-maker-mv).
 
 - [Workflow, schema và adapter engine](docs/workflow.md)
+- [Giữ bản rollback và dọn preview cũ](docs/workflow.md#dọn-bản-thử-cũ)
 - [Dùng các công cụ hỗ trợ](docs/tools.md)
 - [Nguồn, thay đổi so với upstream và license](docs/sources.md)
 

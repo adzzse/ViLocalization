@@ -1,6 +1,8 @@
 import hashlib
 import importlib.util
+import io
 import json
+import os
 from pathlib import Path
 import struct
 import subprocess
@@ -8,6 +10,7 @@ import sys
 import tempfile
 import unittest
 import unicodedata
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -73,12 +76,52 @@ class AsarTests(unittest.TestCase):
         self.assertFalse(self.output.exists())
 
     def test_invalid_ranges_fail_before_any_output(self):
-        for entry in ({"size": -1, "offset": "0"}, {"size": 1, "offset": "-1"}, {"size": 99, "offset": "0"}):
+        for entry in ({"size": -1, "offset": "0"}, {"size": 1, "offset": "-1"}, {"size": 99, "offset": "0"},
+                      {"size": 3}, {"offset": "3"}, {"size": 3, "offset": None}):
             with self.subTest(entry=entry):
                 source = archive(self.base, {"first.txt": {"size": 5, "offset": "0"}, "bad.txt": entry})
+                before = hashlib.sha256(source.read_bytes()).hexdigest()
                 with self.assertRaises(ValueError):
                     asar.extract(source, self.output)
                 self.assertFalse(self.output.exists())
+                self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), before)
+        source = archive(self.base, {"first.txt": {"size": 5, "offset": "0"}, "empty.txt": {"size": 0, "offset": "0"}})
+        self.assertEqual(asar.extract(source, self.output), 0)
+        self.assertEqual((self.output / "empty.txt").read_bytes(), b"")
+
+    def test_copy_range_never_overwrites_an_existing_file(self):
+        target = self.base / "existing.bin"
+        target.write_bytes(b"ABC")
+        with self.assertRaises(FileExistsError):
+            asar.copy_range(io.BytesIO(b"DEF"), target, 0, 3)
+        self.assertEqual(target.read_bytes(), b"ABC")
+
+    def test_failed_write_leaves_no_output_and_can_be_retried(self):
+        source = archive(self.base)
+        before = hashlib.sha256(source.read_bytes()).hexdigest()
+        with mock.patch.object(asar, "copy_range", side_effect=OSError("test write failure")):
+            with self.assertRaisesRegex(OSError, "test write failure"):
+                asar.extract(source, self.output)
+        self.assertFalse(self.output.exists())
+        self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), before)
+        self.assertEqual(asar.extract(source, self.output), 0)
+        self.assertEqual((self.output / "hello.txt").read_bytes(), b"hello")
+
+    @unittest.skipUnless(os.name == "nt", "Short 8.3 aliases are Windows-specific")
+    def test_short_name_alias_collision_fails_before_publishing(self):
+        seed = self.base / "LONGFILENAME.txt"
+        seed.write_bytes(b"seed")
+        import ctypes
+        buffer = ctypes.create_unicode_buffer(1024)
+        if not ctypes.WinDLL("kernel32", use_last_error=True).GetShortPathNameW(str(seed), buffer, len(buffer)):
+            self.skipTest("GetShortPathNameW failed")
+        alias = Path(buffer.value).name
+        if alias == seed.name:
+            self.skipTest("Volume does not provide 8.3 short names")
+        source = archive(self.base, {seed.name: {"size": 3, "offset": "0"}, alias: {"size": 3, "offset": "3"}}, b"ABCDEF")
+        with self.assertRaises((FileExistsError, ValueError)):
+            asar.extract(source, self.output)
+        self.assertFalse(self.output.exists())
 
     def test_link_and_missing_unpacked_files_are_not_reported_as_complete(self):
         for entry in ({"link": "../outside"}, {"unpacked": True, "size": 5}):
@@ -151,6 +194,20 @@ class FittingTests(unittest.TestCase):
             self.assertFalse(json.loads(result.stdout)["fits"])
             source.write_bytes(b"\xff")
             self.assertNotEqual(subprocess.run(command, capture_output=True).returncode, 0)
+
+    def test_full_width_pacing_gap_is_preserved_when_lines_are_split(self):
+        with tempfile.TemporaryDirectory(prefix="vilocalization-fitting-") as directory:
+            source = Path(directory) / "text.txt"
+            source.write_text("a \u3000 b reallylong", encoding="utf-8")
+            before = source.read_bytes()
+            result = subprocess.run([sys.executable, "-X", "utf8", str(ROOT / "scripts/fit_text.py"),
+                                     "--input", str(source), "--width", "10", "--lines", "2"],
+                                    cwd=directory, capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            report = json.loads(result.stdout)
+            self.assertTrue(report["fits"])
+            self.assertEqual(report["text"], "a \u3000 b\nreallylong")
+            self.assertEqual(source.read_bytes(), before)
 
     def test_tight_two_word_and_more_than_four_row_layouts_are_found(self):
         with tempfile.TemporaryDirectory(prefix="vilocalization-fitting-") as directory:

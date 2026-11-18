@@ -80,6 +80,13 @@ class CatalogTests(unittest.TestCase):
             wolf.write_rows(path, rows)
             self.assertEqual(wolf.read_rows(path), rows)
 
+    def test_read_rows_accepts_a_file_level_bom(self):
+        rows = [{"id": "a", "en": "First"}, {"id": "b", "en": "Second"}]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "corpus.jsonl"
+            path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8-sig")
+            self.assertEqual(wolf.read_rows(path), rows)
+
     def test_wolf_controls_include_nested_variables_formatting_and_timing(self):
         text = r"\>\EReady\N\f+[2]\-[1]\v1[30]\cself[\v[12]]\A+\A-\.\!\^<C>"
         tokens = wolf.control_tokens(text)
@@ -164,6 +171,18 @@ class NativeWorkflowTests(unittest.TestCase):
         self.assertEqual(self.source.read_bytes(), original)
         self.assertEqual((self.work / "original/wolf/data/BasicData/CommonEvent.dat").read_bytes(), original)
         self.run_process([sys.executable, str(ROOT / "scripts/wolf_rpg.py"), "rebuild", str(self.work), str(output)], success=False)
+
+    def test_corpus_bom_is_accepted_for_check_and_rebuild(self):
+        self.extract()
+        self.finalize()
+        corpus = self.work / "corpus.jsonl"
+        corpus.write_bytes(b"\xef\xbb\xbf" + corpus.read_bytes())
+        self.run_process(["node", str(ROOT / "scripts/workflow.mjs"), "check", str(self.work)])
+        output = self.work / "build/bom"
+        result = self.run_process([sys.executable, "-X", "utf8", str(ROOT / "scripts/wolf_rpg.py"),
+                                   "rebuild", str(self.work), str(output)])
+        self.assertEqual(json.loads(result.stdout)["readback"], "exact-json-match")
+        self.assertTrue((output / "patch-manifest.json").is_file())
 
     def test_source_corpus_and_final_drift_are_rejected_before_output(self):
         self.extract()

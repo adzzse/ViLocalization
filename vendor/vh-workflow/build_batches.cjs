@@ -10,7 +10,7 @@
 // Output: B/<name>.txt (human/LLM readable) + B/manifest.json  {name,type,lines,chars,ids}
 const fs=require('fs');
 const LIMIT=+process.env.LIMIT||15000;
-const C=fs.readFileSync('corpus.jsonl','utf8').split('\n').filter(l=>l.trim()).map(JSON.parse);
+const C=fs.readFileSync('corpus.jsonl','utf8').replace(/^\uFEFF/,'').split('\n').filter(l=>l.trim()).map(JSON.parse);
 fs.mkdirSync('B',{recursive:true});
 const batches=[];let cur=null;
 const nb=type=>{cur={type,units:[],chars:0};batches.push(cur)};
@@ -30,7 +30,7 @@ const grp=x=>x.group||(x.key||x.id).replace(/^t:/,'').split(/[_\/]/)[0];
 T.sort((a,b)=>grp(a).localeCompare(grp(b))||String(a.key||a.id).localeCompare(String(b.key||b.id)));
 for(const x of T){const g=grp(x);if(!cur||(cur.chars>LIMIT&&g!==last)||cur.chars>LIMIT*1.4)nb('text');if(g!==last)add({scene:'NHÓM '+g},0);last=g;add({id:x.id,key:x.key,spk:x.speaker||'',en:x.en,vi:x.vi||''},x.en.length)}
 
-const esc=s=>String(s).replace(/\r?\n/g,'\\n');
+const esc=s=>String(s).replace(/\\/g,'\\\\').replace(/\r/g,'\\r').replace(/\n/g,'\\n');
 const man=batches.map((b,i)=>{const name='b'+String(i+1).padStart(3,'0')+'_'+b.type;let s='';
  for(const u of b.units){if(u.scene){s+='\n## '+u.scene+'\n\n';continue}s+='@'+u.id+(u.spk?' | '+u.spk:'')+'\nEN: '+esc(u.en)+'\nVI: '+esc(u.vi)+'\n\n'}
  fs.writeFileSync('B/'+name+'.txt',s);return {name,type:b.type,lines:b.units.filter(u=>u.id).length,chars:b.chars,ids:b.units.filter(u=>u.id).map(u=>u.id)}});

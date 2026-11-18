@@ -47,26 +47,34 @@ export function renderDocument(doc, changes) {
     if (!slot) throw new Error('Unknown source slot: ' + key);
     return { ...slot, replacement: slot.quoted ? JSON.stringify(value) : value };
   }).filter(edit => edit.replacement !== doc.text.slice(edit.start, edit.end)).sort((a, b) => a.start - b.start);
+  const parts = [];
+  const kept = [];
   let end = 0;
-  let output = '';
-  const undo = [];
+  let length = 0;
   for (const edit of edits) {
     assert.ok(edit.start >= end, 'Overlapping source edits');
-    output += doc.text.slice(end, edit.start);
-    undo.push({ start: output.length, end: output.length + edit.replacement.length, original: doc.text.slice(edit.start, edit.end) });
-    output += edit.replacement;
+    const source = doc.text.slice(end, edit.start);
+    parts.push(source);
+    kept.push([length, length + source.length, end, edit.start]);
+    length += source.length;
+    parts.push(edit.replacement);
+    length += edit.replacement.length;
     end = edit.end;
   }
-  output += doc.text.slice(end);
-  let restored = output;
-  for (const edit of undo.reverse()) restored = restored.slice(0, edit.start) + edit.original + restored.slice(edit.end);
-  assert.equal(restored, doc.text, 'Bytes outside selected strings changed');
+  const tail = doc.text.slice(end);
+  parts.push(tail);
+  kept.push([length, length + tail.length, end, doc.text.length]);
+  const output = parts.join('');
+  for (const [outStart, outEnd, srcStart, srcEnd] of kept) {
+    assert.equal(output.slice(outStart, outEnd), doc.text.slice(srcStart, srcEnd), 'Bytes outside selected strings changed');
+  }
   return Buffer.from(output, 'utf8');
 }
 
 function controls(text) {
   const tokens = [];
   const errors = [];
+  const braces = [];
   const numeric = new Set(['C', 'I', 'V', 'N', 'P', 'FS', 'PX', 'PY', 'OC', 'OW', 'W', 'AN', 'AC', 'AP', 'PN', 'PC', 'PP']);
   for (let i = 0; i < text.length; i++) {
     if (text[i] !== '\\') continue;
@@ -74,6 +82,7 @@ function controls(text) {
     const match = text.slice(i + 1).match(/^(?:G|FB|FI|FR)/i) || text.slice(i + 1).match(/^[\$\.\|\^!><{}\\]|^[A-Za-z]+[1-5]?(?=<)|^[A-Za-z]+/);
     if (!match) { errors.push('invalid escape at ' + i); continue; }
     const name = match[0].toUpperCase();
+    if (match[0] === '{' || match[0] === '}') braces.push(i, i + 1);
     let token = '\\' + name;
     i += match[0].length;
     const tail = text.slice(i + 1);
@@ -89,7 +98,16 @@ function controls(text) {
     tokens.push(token);
   }
   tokens.push(...(text.match(/%\d+|<\/?(?:br|line break|wordwrap|wrap|center|left|right)>/gi) || []).map(t => t.toUpperCase()));
-  return { tokens, errors };
+  return { tokens, errors, braces };
+}
+
+export function mvBraceText(text) {
+  if (!text.includes('\\{') && !text.includes('\\}')) return text;
+  const braces = controls(text).braces;
+  if (!braces.length) return text;
+  const chars = text.split('');
+  for (const index of braces) chars[index] = ' ';
+  return chars.join('');
 }
 
 export function validateMv(source, target) {

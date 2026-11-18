@@ -10,6 +10,15 @@ const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const read = file => JSON.parse(decode(fs.readFileSync(file)).replace(/^\uFEFF/, ''));
 const save = (file, data) => fs.writeFileSync(file, JSON.stringify(data, null, 2) + '\n', { flag: 'wx' });
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+export function mvLineError(row, value) {
+  if (value === row.en) return undefined;
+  if (row.kind === 'dlg') {
+    const expected = row.en.split('\n').length;
+    const actual = value.split('\n').length;
+    return expected === actual ? undefined : `line count changed (expected ${expected}, got ${actual})`;
+  }
+  return value.includes('\n') && !row.en.includes('\n') ? 'line count changed (source has one line)' : undefined;
+}
 const inside = (root, target) => {
   const relative = path.relative(root, target);
   return !path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep);
@@ -185,6 +194,7 @@ function renderSources(source, translations) {
     const value = translations[row.id];
     if (typeof value !== 'string') throw new Error('Missing translation: ' + row.id);
     if (value === row.en) continue;
+    if (mvLineError(row, value)) throw new Error('Message/field line count changed: ' + row.id);
     if ((row.forbidden || '').split('').some(c => value.includes(c)) || value.includes('\r') && !row.en.includes('\r') || value.startsWith('<') && !row.en.startsWith('<') && !row.file.endsWith('.json') && row.file !== 'js/plugins.js') throw new Error('Translation changes source delimiters: ' + row.id);
     let lines = value.split('\n');
     for (const target of row.targets) {
@@ -220,7 +230,11 @@ function renderSources(source, translations) {
 export function extractMv(work, root) {
   const project = read(path.join(work, 'project.json'));
   const snapshot = path.join(work, 'original/mv');
-  if (project.adapter || fs.existsSync(snapshot) || fs.existsSync(path.join(work, 'corpus.jsonl'))) throw new Error('Use a fresh project for MV extraction.');
+  const corpusFile = path.join(work, 'corpus.jsonl');
+  const reportFile = path.join(work, 'mv-report.json');
+  const qaFile = path.join(work, 'qa.json');
+  const projectFile = path.join(work, 'project.json');
+  if (project.adapter || [snapshot, corpusFile, reportFile].some(file => fs.existsSync(file))) throw new Error('Use a fresh project for MV extraction.');
   root = fs.realpathSync(root);
   if (inside(root, fs.realpathSync(work)) || inside(fs.realpathSync(work), root)) throw new Error('Keep project and game in separate directories.');
   const files = new Map(sourceNames(root).map(file => [file, fs.readFileSync(safeFile(root, file))]));
@@ -228,20 +242,54 @@ export function extractMv(work, root) {
   const source = catalog(files);
   for (const [file, doc] of source.docs) assert.deepEqual(renderDocument(doc, new Map()), files.get(file), 'Identity round trip: ' + file);
   const manifest = { source_root: root, files: Object.fromEntries([...files].map(([file, bytes]) => [file, hash(bytes)])), report: source.report };
-  fs.mkdirSync(snapshot);
-  for (const [file, bytes] of files) {
-    const target = path.join(snapshot, file);
-    fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.writeFileSync(target, bytes, { flag: 'wx' });
+  const qa = read(qaFile);
+  if (!Array.isArray(qa.protected_patterns) || !qa.protected_patterns.every(p => typeof p === 'string') ||
+      !Array.isArray(qa.ordered_patterns) || !qa.ordered_patterns.every(p => typeof p === 'string')) {
+    throw new Error('qa.json protected_patterns and ordered_patterns must be arrays of strings.');
   }
-  save(path.join(snapshot, 'manifest.json'), manifest);
-  fs.writeFileSync(path.join(work, 'corpus.jsonl'), source.rows.map(row => JSON.stringify(row)).join('\n') + '\n', { flag: 'wx' });
-  save(path.join(work, 'mv-report.json'), source.report);
-  const qa = read(path.join(work, 'qa.json'));
   qa.protected_patterns = qa.protected_patterns.filter(p => p !== String.raw`\\[nr]`);
   qa.ordered_patterns = qa.ordered_patterns.filter(p => p !== String.raw`\\[A-Za-z]+\[[^\]\r\n]*\]`);
-  fs.writeFileSync(path.join(work, 'qa.json'), JSON.stringify(qa, null, 2) + '\n');
-  fs.writeFileSync(path.join(work, 'project.json'), JSON.stringify({ ...project, adapter: 'rpg-maker-mv', source_sha256: hash(fs.readFileSync(path.join(snapshot, 'manifest.json'))), identity_roundtrip: 'byte-identical' }, null, 2) + '\n');
+  const qaBytes = fs.readFileSync(qaFile);
+  const projectBytes = fs.readFileSync(projectFile);
+  const stage = fs.mkdtempSync(path.join(work, '.mv-extract-'));
+  const published = [];
+  try {
+    const stagedSnapshot = path.join(stage, 'snapshot');
+    fs.mkdirSync(stagedSnapshot);
+    for (const [file, bytes] of files) {
+      const target = path.join(stagedSnapshot, file);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, bytes, { flag: 'wx' });
+    }
+    save(path.join(stagedSnapshot, 'manifest.json'), manifest);
+    fs.writeFileSync(path.join(stage, 'corpus.jsonl'), source.rows.map(row => JSON.stringify(row)).join('\n') + '\n', { flag: 'wx' });
+    save(path.join(stage, 'mv-report.json'), source.report);
+    fs.writeFileSync(path.join(stage, 'qa.json'), JSON.stringify(qa, null, 2) + '\n', { flag: 'wx' });
+    fs.writeFileSync(path.join(stage, 'project.json'), JSON.stringify({ ...project, adapter: 'rpg-maker-mv', source_sha256: hash(fs.readFileSync(path.join(stagedSnapshot, 'manifest.json'))), identity_roundtrip: 'byte-identical' }, null, 2) + '\n', { flag: 'wx' });
+    fs.renameSync(stagedSnapshot, snapshot);
+    published.push(snapshot);
+    fs.renameSync(path.join(stage, 'corpus.jsonl'), corpusFile);
+    published.push(corpusFile);
+    fs.renameSync(path.join(stage, 'mv-report.json'), reportFile);
+    published.push(reportFile);
+    fs.renameSync(path.join(stage, 'qa.json'), qaFile);
+    fs.renameSync(path.join(stage, 'project.json'), projectFile);
+  } catch (error) {
+    const failures = [];
+    for (const target of published.reverse()) {
+      try { fs.rmSync(target, { recursive: true, force: true }); }
+      catch (cleanup) { failures.push(`${target}: ${cleanup.message}`); }
+    }
+    for (const [target, bytes] of [[qaFile, qaBytes], [projectFile, projectBytes]]) {
+      try { fs.writeFileSync(target, bytes); }
+      catch (cleanup) { failures.push(`${target}: ${cleanup.message}`); }
+    }
+    try { fs.rmSync(stage, { recursive: true, force: true }); }
+    catch (cleanup) { failures.push(`${stage}: ${cleanup.message}`); }
+    if (failures.length) throw new Error(`${error.message}; rollback incomplete: ${failures.join('; ')}`);
+    throw error;
+  }
+  fs.rmSync(stage, { recursive: true, force: true });
   return { ...source.report, identity: 'byte-identical' };
 }
 

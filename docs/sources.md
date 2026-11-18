@@ -22,10 +22,15 @@ lý bằng phiên bản file local, hash và license.
 ## Hành vi cần bảo toàn
 
 - Batch builder gom thoại theo cảnh và giữ ID; trường en chứa ngôn ngữ nguồn bất kỳ.
+  Bản local bỏ một BOM ở đầu corpus và escape backslash/CR/LF trong bản đọc để phân
+  biệt xuống dòng thật với ký tự literal; corpus vẫn là nguồn chính xác.
 - ASAR kiểm tra header, đường dẫn, vùng dữ liệu, tên trùng, link và size sidecar trước
-  khi ghi; chỉ chấp nhận thư mục output mới và giữ archive nguồn.
+  khi ghi; chỉ chấp nhận thư mục output mới và giữ archive nguồn. Bản local yêu cầu
+  `size`/`offset` tường minh, ghi độc quyền để không đè tệp, và chỉ công bố thư mục
+  output sau khi mọi tệp giải nén xong; lỗi giữa chừng dọn vùng tạm và có thể chạy lại.
 - Fitting chỉ xuất đề xuất. CLI thử các số hàng cho phép khi ước lượng ban đầu bỏ
-  sót phương án vừa hộp; module lõi được kiểm bằng bộ regression đi kèm.
+  sót phương án vừa hộp; module lõi được kiểm bằng bộ regression đi kèm. Bản local
+  gộp các đoạn phân cách liền nhau để giữ khoảng trắng toàn chiều rộng giữa dòng.
 - Gate Node giữ token đúng hoa/thường, coverage, revision và cấu trúc trước rebuild.
 
 ## Cập nhật

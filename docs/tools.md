@@ -113,7 +113,9 @@ Giữ nguồn chưa hỗ trợ trong census của game; không dịch mọi stri
   sẽ có warning; bản dịch sửa chữ nhưng vẫn mang cú pháp hỏng bị chặn.
 - Generic QA vẫn chạy; extract chỉ bỏ hai rule backslash mặc định xung đột với
   bộ kiểm MV. Không thay quy tắc chung của các engine khác. Số dòng phải được giữ;
-  adapter này chưa hỗ trợ thêm/bớt command để phân trang lại.
+  adapter này chưa hỗ trợ thêm/bớt command để phân trang lại. `check`/`finalize`
+  báo lỗi `line count` theo ID bằng cùng quy tắc với writer: thoại so số dòng,
+  trường khác không được thêm xuống dòng khi nguồn không có.
 - Writer chỉ thay span chuỗi đã chọn, giữ BOM/CRLF và byte ngoài các span đó;
   JSON duplicate keys/UTF-8 hỏng bị từ chối. Dữ liệu số không bị serialize lại.
   Đọc ngược phải khớp tất cả occurrence trong final. Font, layout, rà ngôn ngữ và

@@ -6,9 +6,9 @@
       {
         "upstream": "skills/game-localization-vi/scripts/build_batches.js",
         "local": "vendor/vh-workflow/build_batches.cjs",
-        "modified": false,
+        "modified": true,
         "upstream_sha256": "00ab6845ca9666e8a79911f7d76c9fe8c8fd875a1d465ca5f0fbf4b3fc0ca685",
-        "sha256": "00ab6845ca9666e8a79911f7d76c9fe8c8fd875a1d465ca5f0fbf4b3fc0ca685"
+        "sha256": "3e17e6c0c78c73b5632c4d2a06e937f1e4b4ffff2d1929b6f7dadcd65390576a"
       }
     ]
   },
@@ -16,9 +16,9 @@
     "files": [
       {
         "local": "vendor/text-fitting/layout.py",
-        "modified": false,
+        "modified": true,
         "upstream_sha256": "9aedc1bab4575664cce7bfed22128e64343ab623f2496052817f3f8909f54b3b",
-        "sha256": "9aedc1bab4575664cce7bfed22128e64343ab623f2496052817f3f8909f54b3b"
+        "sha256": "6bc2a9962d4675df6030793664c94627a50a7ebdd24b0baf290328747f62b93b"
       },
       {
         "local": "vendor/text-fitting/test_layout.py",
@@ -30,7 +30,7 @@
         "local": "vendor/asar/unpack_asar.py",
         "modified": true,
         "upstream_sha256": "cd937361e7443b936d58c5975084c960e9dc91448c5c98b6fd302955a542c598",
-        "sha256": "291625c853877e41b5fbbd37bede954782eb5871e4739a6d120c567b9ac53dca"
+        "sha256": "12739af1a7799b77734e6d3a6f4727ebbd8276c1d556d2943b508a4ed9dbbff9"
       }
     ]
   },

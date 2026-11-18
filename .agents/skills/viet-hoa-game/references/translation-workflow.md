@@ -5,8 +5,8 @@ Thực hiện trong workspace ViLocalization, dùng corpus/E/ và cẩm nang c�
 
 ## Census và nguồn
 
-Lập bảng các file/nhóm chứa text người chơi thấy: thoại, choice, UI, database,
-script/plugin, text runtime và ảnh thuộc phạm vi được yêu cầu. Ghi count theo vị trí
+Lập bảng màn hình/cảnh và nhánh hiển thị thuộc phạm vi. Truy từ nơi hiển thị về
+thoại, choice, UI, database, script/plugin, text runtime và ảnh. Ghi count theo vị trí
 xuất hiện, ID ổn định, hash nguồn, speaker/scene và các vùng chưa đọc được vào ENGINE.md.
 Đếm các dòng chưa dịch trong tổng số. Không gộp chỉ vì hai nhân vật nói cùng text.
 
@@ -24,6 +24,18 @@ kể cả đường phát hiện khi mở rộng pilot. Chọn mục có biến 
 Nếu việc chạy game nằm trong yêu cầu hiện tại, thử hiển thị và thay biến trên bản sao,
 rồi khôi phục và đối chiếu hash. Nếu chỉ kiểm tra tĩnh, ghi playtest còn chờ và tiếp
 tục các phần độc lập.
+
+## Kiểm font trước khi dịch hàng loạt
+
+1. Xác định font thực tế của thoại, tên nhân vật và UI theo style/cấu hình của locale
+   tiếng Việt. Ghi đường dẫn file hoặc tên asset và chuỗi fallback vào `ENGINE.md`.
+2. Đối chiếu `cmap` với bảng chữ Việt dựng sẵn (NFC, cả hoa/thường và Đ/đ) và các
+   ký tự hiển thị lấy từ corpus, gồm cả phần giữ nguyên. Bỏ token điều khiển theo
+   engine. Với font atlas, đối chiếu bảng glyph của asset. Ghi mã còn thiếu theo
+   từng vùng và xác nhận font hoặc fallback nào cung cấp chúng trước khi dịch rộng.
+3. Nếu game có ô nhập tên hoặc nhận text runtime, thử cùng một chuỗi có dấu ở
+   dạng NFC và Unicode tổ hợp (NFD) qua đường nhập hoặc nạp tương ứng. Ghi kết quả
+   vào `ENGINE.md`. Nếu chỉ kiểm tra tĩnh, ghi phần thử trong game còn chờ.
 
 ## Context và rà thoại
 
@@ -60,7 +72,8 @@ và qa.json/ENGINE.md đã ghi quy tắc đó. Bản vừa số cell chưa chứ
 
 ## Native QA, patch và tiếp tục
 
-Khi playtest bản vá, chọn kiểm tra theo diff. Với UI/database, mở màn hình dùng dữ
+Nếu renderer nạp được riêng file thay đổi, thử font, fitting và biến trên các file
+đó trước khi đóng gói. Chọn phép smoke test bản đóng gói theo diff. Với UI/database, mở màn hình dùng dữ
 liệu đã sửa. Với thoại, thử kích hoạt cảnh, thay biến và lưu/tải liên quan.
 Ghi cảnh/build/hash đã thử, fixture tổng hợp và phần chưa thử; không gộp độ phủ text,
 độ phủ layout và tiến độ chơi thành một phần trăm duy nhất.

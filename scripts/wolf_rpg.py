@@ -41,7 +41,7 @@ def write_rows(path, rows):
 
 def read_rows(path):
     return [json.loads(line, object_pairs_hook=unique_object)
-            for line in path.read_text(encoding="utf-8").split("\n") if line.strip()]
+            for line in path.read_text(encoding="utf-8-sig").split("\n") if line.strip()]
 
 
 def tree_hashes(root):

@@ -4,7 +4,9 @@ import * as fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { ROOT, initProject, extractFlatJson, buildBatches, inspectProject, finalize, rebuild, parseTable, validateTranslation } from '../scripts/workflow.mjs';
+import { createHash } from 'node:crypto';
+import { ROOT, initProject, extractFlatJson, buildBatches, appendBatch, inspectProject, finalize, rebuild, build, parseTable, validateTranslation } from '../scripts/workflow.mjs';
+import { pruneBuilds } from '../scripts/preview-builds.mjs';
 
 const config = JSON.parse(fs.readFileSync(path.join(ROOT, 'templates/game/qa.json'), 'utf8'));
 const read = file => JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -236,6 +238,94 @@ test('per-row literal engine tokens are checked', t => {
   assert.throws(() => finalize(f.work), /literal token changed/);
 });
 
+test('failed output publish leaves no stale temporary file and can be retried', t => {
+  const f = fixture(t, { id: 'Hello' });
+  f.edits([{ id: 'id', vi: 'Xin chào' }]);
+  const finalFile = path.join(f.work, 'final.json');
+  fs.mkdirSync(finalFile);
+  assert.throws(() => finalize(f.work));
+  fs.rmdirSync(finalFile);
+  finalize(f.work);
+  assert.equal(read(finalFile).id, 'Xin chào');
+  fs.unlinkSync(finalFile);
+  fs.writeFileSync(finalFile + '.tmp', 'old temporary file');
+  finalize(f.work);
+  assert.equal(read(finalFile).id, 'Xin chào');
+  assert.equal(fs.readFileSync(finalFile + '.tmp', 'utf8'), 'old temporary file');
+});
+
+test('duplicate JSONL keys fail with file, line and key instead of silently choosing one', t => {
+  const f = fixture(t, { id: 'Hello' });
+  const file = f.edits([{ id: 'id', vi: 'Xin chào' }]);
+  const name = path.basename(file);
+  for (const line of [
+    '{"id":"id","vi":"Xin chào","vi":"Tạm biệt"}',
+    '{"id":"id","id":"id","vi":"Xin chào"}',
+    '{"id":"id","vi":"Xin chào","\\u0076i":"Tạm biệt"}'
+  ]) {
+    fs.writeFileSync(file, line + '\n');
+    for (const command of ['check', 'finalize']) {
+      const result = spawnSync(process.execPath, [path.join(ROOT, 'scripts/workflow.mjs'), command, f.work], { encoding: 'utf8' });
+      assert.notEqual(result.status, 0, command);
+      assert.match(result.stderr, new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ':1'));
+      assert.match(result.stderr, /Duplicate JSON key/);
+    }
+    assert.equal(fs.existsSync(path.join(f.work, 'final.json')), false);
+  }
+});
+
+test('a file-level BOM is accepted but a BOM on a later JSONL line is not', t => {
+  const f = fixture(t, { first: 'One', second: 'Two' });
+  const file = f.edits([{ id: 'first', vi: 'Một' }, { id: 'second', vi: 'Hai' }]);
+  fs.writeFileSync(file, '\uFEFF' + fs.readFileSync(file, 'utf8'));
+  assert.equal(inspectProject(f.work).errors.length, 0);
+  fs.writeFileSync(file, jsonl([{ id: 'first', vi: 'Một' }]).replace('\n', '\n\uFEFF') + jsonl([{ id: 'second', vi: 'Hai' }]));
+  assert.throws(() => inspectProject(f.work), new RegExp(path.basename(file) + ':2'));
+});
+
+test('printf validation can be limited to the fields the game formats', t => {
+  const f = fixture(t, { plain: '100% done', formatted: 'Slot %02d' });
+  f.edits([{ id: 'plain', vi: 'Đã xong 100%' }, { id: 'formatted', vi: 'Ô %02d' }]);
+  const qaFile = path.join(f.work, 'qa.json');
+  save(qaFile, { ...read(qaFile), printf_ids: ['formatted'] });
+  assert.deepEqual(inspectProject(f.work).errors, []);
+  assert.equal(finalize(f.work).errors, 0);
+  f.edits([{ id: 'plain', vi: 'Đã xong 100%' }, { id: 'formatted', vi: 'Ô %d' }], '02');
+  assert.throws(() => finalize(f.work), /printf/);
+  for (const printf_ids of [['formatted', 'formatted'], ['formatted', 'missing'], [''], 'formatted']) {
+    save(qaFile, { ...read(qaFile), printf_ids });
+    assert.throws(() => finalize(f.work), /printf_ids/);
+  }
+});
+
+test('batch builder accepts one UTF-8 BOM at the start of the corpus', t => {
+  const f = fixture(t, { id: 'Hello' });
+  const before = JSON.parse(JSON.stringify(f.manifest));
+  fs.unlinkSync(path.join(f.work, 'B/manifest.json'));
+  const corpus = path.join(f.work, 'corpus.jsonl');
+  fs.writeFileSync(corpus, '\uFEFF' + fs.readFileSync(corpus, 'utf8'));
+  assert.deepEqual(buildBatches(f.work), before);
+});
+
+test('batch readout distinguishes real newlines from literal escapes', t => {
+  const table = { newline: 'a\nb', literal: 'a\\nb', crlf: 'a\r\nb', cr: 'a\rb' };
+  const f = fixture(t, table);
+  fs.unlinkSync(path.join(f.work, 'B/manifest.json'));
+  const corpus = path.join(f.work, 'corpus.jsonl');
+  const rows = fs.readFileSync(corpus, 'utf8').trim().split('\n').map(JSON.parse).map(row => ({ ...row, vi: row.en }));
+  fs.writeFileSync(corpus, jsonl(rows));
+  buildBatches(f.work);
+  const readout = fs.readdirSync(path.join(f.work, 'B')).filter(name => name.endsWith('.txt'))
+    .map(name => fs.readFileSync(path.join(f.work, 'B', name), 'utf8')).join('').split('\n');
+  const expected = { newline: 'a\\nb', literal: 'a\\\\nb', crlf: 'a\\r\\nb', cr: 'a\\rb' };
+  for (const [id, escaped] of Object.entries(expected)) {
+    const start = readout.indexOf('@' + id);
+    assert.ok(start >= 0, id);
+    assert.equal(readout[start + 1], 'EN: ' + escaped);
+    assert.equal(readout[start + 2], 'VI: ' + escaped);
+  }
+});
+
 test('init preserves existing projects and rejects paths or Windows device names', t => {
   const f = fixture(t);
   assert.throws(() => initProject('test-game', 'en', f.base), /EEXIST/);
@@ -253,4 +343,125 @@ test('custom engine can use core QA but cannot invoke the flat JSON writer', t =
   f.edits([{ id: 'greeting', vi: 'Chào {PLAYER}!' }, { id: 'again', vi: 'Chào {PLAYER}!' }]);
   assert.equal(finalize(f.work).errors, 0);
   assert.throws(() => rebuild(f.work), /engine-specific/);
+});
+
+test('build CLI publishes current edits only after QA passes', t => {
+  const f = fixture(t, { id: 'Hello {PLAYER}' });
+  const cli = path.join(ROOT, 'scripts/workflow.mjs');
+  const invoke = command => spawnSync(process.execPath, [cli, command, f.work], { encoding: 'utf8' });
+  assert.match(invoke('status').stdout, /next_batch: \{ name: 'b001_text', missing: 1 \}/);
+  assert.equal(invoke('build').status, 1);
+  assert.equal(fs.existsSync(path.join(f.work, 'final.json')), false);
+  f.edits([{ id: 'id', vi: 'Chào {PLAYER}' }]);
+  const result = invoke('build');
+  assert.equal(result.status, 0, result.stderr);
+  const output = path.join(f.work, 'build/strings.vi.json');
+  assert.deepEqual(read(output), { id: 'Chào {PLAYER}' });
+  f.edits([{ id: 'id', vi: 'Chào {OTHER}' }], '02');
+  assert.throws(() => build(f.work), /protected token changed/);
+  assert.deepEqual(read(output), { id: 'Chào {PLAYER}' });
+  assert.deepEqual(read(path.join(f.work, 'final.json')), { id: 'Chào {PLAYER}' });
+});
+
+test('append-batch resumes after corpus update and preserves earlier batch and edits', t => {
+  const f = fixture(t, { old: 'Old' });
+  const project = path.join(f.work, 'project.json');
+  const manifest = path.join(f.work, 'B/manifest.json');
+  const manifestBefore = fs.readFileSync(manifest);
+  const corpus = path.join(f.work, 'corpus.jsonl');
+  const corpusBefore = fs.readFileSync(corpus);
+  const selection = path.join(f.base, 'b002_dialogue.jsonl');
+  const row = { id: 'scene:4', kind: 'dlg', en: 'Hello\nthere', vi: '', speaker: 'NPC', scene: 'Scene 1' };
+  fs.writeFileSync(selection, jsonl([row]));
+  assert.throws(() => appendBatch(f.work, selection), /custom adapters/);
+  save(project, { ...read(project), adapter: null });
+  const existingEdit = f.edits([{ id: 'old', vi: 'Cũ' }]);
+  const editBefore = fs.readFileSync(existingEdit);
+  assert.deepEqual(appendBatch(f.work, selection), { name: 'b002_dialogue', lines: 1, appended: true });
+  assert.deepEqual(fs.readFileSync(corpus).subarray(0, corpusBefore.length), corpusBefore);
+  assert.match(fs.readFileSync(path.join(f.work, 'B/b002_dialogue.txt'), 'utf8'), /@scene:4 \| NPC\nEN: Hello\\nthere/);
+  fs.writeFileSync(manifest, manifestBefore);
+  assert.throws(() => inspectProject(f.work), /does not cover/);
+  assert.equal(appendBatch(f.work, selection).appended, true);
+  assert.equal(appendBatch(f.work, selection).appended, false);
+  assert.deepEqual(read(manifest).map(batch => batch.ids), [['old'], ['scene:4']]);
+  assert.deepEqual(inspectProject(f.work).nextBatch, { name: 'b002_dialogue', missing: 1 });
+  assert.deepEqual(fs.readFileSync(existingEdit), editBefore);
+  fs.writeFileSync(selection, jsonl([{ ...row, en: 'Different' }]));
+  assert.throws(() => appendBatch(f.work, selection), /disagrees/);
+});
+
+function previewFixture(t) {
+  const f = fixture(t);
+  const root = path.join(f.work, 'build');
+  const hex = bytes => createHash('sha256').update(bytes).digest('hex');
+  function preview(revision, verified, legacy = false) {
+    const dir = path.join(root, `preview-r${revision}`);
+    fs.mkdirSync(dir);
+    const name = legacy ? 'pilot.pck' : 'preview.zip';
+    fs.writeFileSync(path.join(dir, name), 'payload');
+    const artifacts = { [name]: hex('payload') };
+    if (legacy) {
+      fs.mkdirSync(path.join(dir, 'game'));
+      fs.writeFileSync(path.join(dir, 'game/copy.exe'), 'game');
+      save(path.join(dir, 'build-report.json'), { game: 'Z:\\old\\game\\copy.exe', game_sha256: hex('game'), pilot_pck_sha256: artifacts[name] });
+    } else {
+      save(path.join(dir, 'build-report.json'), { artifacts });
+    }
+    if (verified) save(path.join(dir, 'verification.json'), { artifacts });
+    fs.writeFileSync(path.join(dir, 'build.log'), 'diagnostic');
+    return dir;
+  }
+  return { ...f, root, preview };
+}
+
+test('prune lists only superseded payloads and preserves evidence and rollback when explicitly applied', async t => {
+  const f = previewFixture(t);
+  const old = f.preview(7, false, true);
+  const pinned = f.preview(8, true);
+  const rollback = f.preview(9, true);
+  const latest = f.preview(10, true);
+  const pending = f.preview(11, false);
+  fs.writeFileSync(path.join(pinned, 'KEEP'), 'manual backup');
+  const release = path.join(f.root, 'release.zip');
+  fs.writeFileSync(release, 'release');
+  const plan = { mode: 'dry-run', retained_verified: ['preview-r10', 'preview-r9'], candidates: ['preview-r7'], bytes: 11 };
+  assert.deepEqual(await pruneBuilds(f.work), plan);
+  assert.equal(fs.existsSync(path.join(old, 'pruned.json')), false);
+  assert.deepEqual(await pruneBuilds(f.work, true), { ...plan, mode: 'apply' });
+  assert.equal(fs.existsSync(path.join(old, 'pilot.pck')), false);
+  assert.equal(fs.existsSync(path.join(old, 'game/copy.exe')), false);
+  const note = read(path.join(old, 'pruned.json'));
+  assert.deepEqual(note.artifacts.map(file => file.bytes), [4, 7]);
+  assert.deepEqual(note.retained_verified, plan.retained_verified);
+  assert.equal(fs.readFileSync(path.join(old, 'build.log'), 'utf8'), 'diagnostic');
+  assert.ok(read(path.join(old, 'build-report.json')).game_sha256);
+  for (const dir of [pinned, rollback, latest, pending]) assert.equal(fs.existsSync(path.join(dir, 'preview.zip')), true);
+  assert.equal(fs.existsSync(release), true);
+  assert.deepEqual((await pruneBuilds(f.work, true)).candidates, []);
+  fs.writeFileSync(path.join(old, 'pilot.pck'), 'payload');
+  assert.equal((await pruneBuilds(f.work, true)).bytes, 7);
+  assert.deepEqual(read(path.join(old, 'pruned.json')), note);
+});
+
+test('prune rejects drift and paths outside the preview before deleting payload', async t => {
+  const f = previewFixture(t);
+  const old = f.preview(1, false, true);
+  const rollback = f.preview(2, true);
+  assert.deepEqual((await pruneBuilds(f.work)).candidates, []);
+  f.preview(3, true);
+  const backup = path.join(rollback, 'preview.zip');
+  fs.writeFileSync(backup, 'changed');
+  await assert.rejects(pruneBuilds(f.work, true), /hash changed/);
+  fs.writeFileSync(backup, 'payload');
+  fs.writeFileSync(path.join(old, 'pilot.pck'), 'changed');
+  await assert.rejects(pruneBuilds(f.work, true), /hash changed/);
+  assert.equal(fs.existsSync(path.join(old, 'game/copy.exe')), true);
+  assert.equal(fs.existsSync(path.join(old, 'pruned.json')), false);
+  save(path.join(old, 'build-report.json'), { artifacts: { '../release.zip': 'a'.repeat(64) } });
+  await assert.rejects(pruneBuilds(f.work, true), /Invalid preview artifact/);
+  fs.unlinkSync(path.join(old, 'build-report.json'));
+  fs.symlinkSync(rollback, path.join(f.root, 'preview-r4'), 'junction');
+  await assert.rejects(pruneBuilds(f.work, true), /Expected a local directory/);
+  assert.equal(fs.readFileSync(backup, 'utf8'), 'payload');
 });
