@@ -7,14 +7,14 @@ Luồng **khảo sát → chuẩn bị nguồn → duyệt spec → research →
 ## Cài đặt
 
 - **Node.js 22+**
-- **Python 3.10+** nếu dùng fitting, giải nén ASAR, đóng gói MV hoặc WOLF RPG
+- **Python 3.10+** để đóng gói ZIP, dùng fitting, ASAR hoặc WOLF RPG
 
 Tải repo rồi mở thư mục `ViLocalization`  :
 ```powershell
 git clone https://github.com/adzzse/ViLocalization.git
 cd ViLocalization
 ```
-Không cần chạy `npm install` hay `pip install`. Đường dịch mặc định dùng trực tiếp agent, không yêu cầu API key riêng.
+Workflow lõi chạy với Node và Python có sẵn. Tuyến Unity `.assets` cần cài riêng UnityPy theo [hướng dẫn Unity](docs/tools.md#unity-textasset). Đường dịch mặc định dùng trực tiếp agent, không yêu cầu API key riêng.
 
 ## Bắt đầu game đầu tiên
 
@@ -41,6 +41,20 @@ node scripts/workflow.mjs build projects/my-game
 
 Kết quả ở `projects/my-game/build/strings.vi.json`; nguồn trong `original/` không bị thay. `en` trong corpus là tên trường kế thừa của VH, chứa nguyên văn ngôn ngữ nguồn bất kỳ. Thay `en` ở lệnh init bằng `ja`, `ko`, `zh-CN`… theo game.
 
+## Workflow theo engine
+
+Sau `init`, trích xuất bằng `node scripts/workflow.mjs extract-engine <project> <engine> <source-directory>`. Chạy `batch`, duyệt spec và dịch trong `E/`, rồi dùng `build` để kiểm QA, dựng lại và tạo ZIP trong `build/preview-r<N>/`.
+
+| `<engine>` | Đầu vào đã hỗ trợ |
+| --- | --- |
+| `mv`, `mz` | Thư mục `www` của [RPG Maker MV](docs/tools.md#rpg-maker-mv) hoặc root chứa `data/`, `js/` của [RPG Maker MZ](docs/tools.md#rpg-maker-mz). |
+| `wolf-rpg` | [WOLF RPG](docs/tools.md#wolf-rpg-trên-windows). Thư mục `Data` đã giải nén trên Windows. |
+| `renpy` | [Ren’Py](docs/tools.md#renpy). Template native trong `game/tl/vi/`. |
+| `godot` | [Godot 4](docs/tools.md#godot-4). Scene/resource text đã chọn trong bản sao project nguồn. |
+| `unity` | [Unity](docs/tools.md#unity-textasset). JSON phẳng UTF-8 trong TextAsset đã chọn của tệp `.assets`. |
+
+Đối chiếu phạm vi và thử bản dựng trong engine trước khi dịch hàng loạt. Với định dạng khác, dùng [reader/writer riêng](docs/workflow.md#thêm-adapter-engine) và giữ chung corpus, batch, QA.
+
 ## Công cụ hỗ trợ
 
 Các công cụ nằm trong `vendor/`, kèm license và SHA256 ở `sources.lock.json` để đối chiếu file local.
@@ -49,8 +63,7 @@ Skill hiện tại dùng thêm census/coverage, canary, rà thoại theo cảnh,
 
 - `scripts/fit_text.py`: gợi ý ngắt dòng theo width/số hàng, không sửa file đầu vào.
 - `vendor/asar/unpack_asar.py`: giải nén ASAR offline ra thư mục mới, giữ archive nguồn.
-- `scripts/wolf_rpg.py`: cầu nối WOLF RPG trên Windows bằng WolfTL đã ghim phiên bản; kiểm tra round trip từng byte, xuất corpus và đọc ngược bản dựng. Xem [lệnh WOLF RPG](docs/tools.md#wolf-rpg-trên-windows).
-- `node scripts/workflow.mjs extract-mv`: đọc RPG Maker MV, gồm thoại/choice/database, Galv quests và các tham số plugin được chọn; `rebuild` xuất patch ZIP kèm hash. Xem [phạm vi và lệnh MV](docs/tools.md#rpg-maker-mv).
+- `scripts/wolf_rpg.py` dùng WolfTL đã ghim phiên bản. `scripts/engines/` chứa reader/writer Ren’Py, Godot và Unity.
 
 - [Workflow, schema và adapter engine](docs/workflow.md)
 - [Giữ bản rollback và dọn preview cũ](docs/workflow.md#dọn-bản-thử-cũ)

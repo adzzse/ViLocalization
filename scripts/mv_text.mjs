@@ -1,44 +1,14 @@
 import assert from 'node:assert/strict';
+import { decode, jsonDocument as readJsonDocument, parseDocument } from './json-document.mjs';
 
-export const decode = bytes => new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+export { decode };
 
 export function jsonDocument(bytes, plugin = false) {
+  if (!plugin) return readJsonDocument(bytes);
   const text = decode(bytes);
-  const assignment = plugin && text.match(/^([\s\S]*?\bvar\s+\$plugins\s*=\s*)(\[[\s\S]*\])(\s*;?\s*)$/);
-  if (plugin && !assignment) throw new Error('Expected plugins.js with a JSON array assigned to var $plugins.');
-  const body = plugin ? assignment[2] : text.replace(/^\uFEFF/, '');
-  const offset = plugin ? assignment[1].length : text.length - body.length;
-  const value = JSON.parse(body);
-  const tokens = [...body.matchAll(/"(?:\\.|[^"\\])*"|[{}[\],:]|[^\s{}[\],:]+/g)];
-  const slots = new Map();
-  let cursor = 0;
-  function walk(location) {
-    const token = tokens[cursor++];
-    if (token[0] === '{') {
-      const keys = new Set();
-      while (tokens[cursor][0] !== '}') {
-        const key = JSON.parse(tokens[cursor++][0]);
-        if (keys.has(key)) throw new Error('Duplicate JSON key: ' + key);
-        keys.add(key);
-        cursor++; // colon, already validated by JSON.parse
-        walk([...location, key]);
-        if (tokens[cursor][0] === ',') cursor++;
-      }
-      cursor++;
-    } else if (token[0] === '[') {
-      let index = 0;
-      while (tokens[cursor][0] !== ']') {
-        walk([...location, index++]);
-        if (tokens[cursor][0] === ',') cursor++;
-      }
-      cursor++;
-    } else if (token[0].startsWith('"')) {
-      slots.set(JSON.stringify(location), { start: offset + token.index, end: offset + token.index + token[0].length,
-        text: JSON.parse(token[0]), quoted: true });
-    }
-  }
-  walk([]);
-  return { text, value, slots };
+  const assignment = text.match(/^([\s\S]*?\bvar\s+\$plugins\s*=\s*)(\[[\s\S]*\])(\s*;?\s*)$/);
+  if (!assignment) throw new Error('Expected plugins.js with a JSON array assigned to var $plugins.');
+  return parseDocument(text, assignment[2], assignment[1].length);
 }
 
 export function renderDocument(doc, changes) {

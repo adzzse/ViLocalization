@@ -1,42 +1,18 @@
 import * as fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { isDeepStrictEqual } from 'node:util';
-import { extractMv, loadMv, mvLineError, rebuildMv } from './rpg_maker_mv.mjs';
-import { jsonDocument, mvBraceText, validateMv } from './mv_text.mjs';
+import { extractEngine, inspectUnity, projectAdapter } from './adapters.mjs';
+import { extractFlatJson } from './engines/flat-json.mjs';
+import { jsonDocument } from './json-document.mjs';
 import { pruneBuilds } from './preview-builds.mjs';
+import { decodeUtf8, fail, json, readJson, write } from './project-files.mjs';
+
+export { extractFlatJson, parseTable } from './engines/flat-json.mjs';
 
 export const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const readJson = file => JSON.parse(decodeUtf8(fs.readFileSync(file)));
-const hash = value => createHash('sha256').update(value).digest('hex');
-const fail = message => { throw new Error(message); };
-const json = value => JSON.stringify(value, null, 2) + '\n';
 const languageTag = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
-
-function decodeUtf8(bytes) {
-  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
-  catch { return fail('Input must be valid UTF-8. Convert a copy explicitly before extraction/editing.'); }
-}
-
-function write(file, value) {
-  const staging = fs.mkdtempSync(path.join(path.dirname(file), '.write-'));
-  let failure;
-  try {
-    const temp = path.join(staging, path.basename(file));
-    fs.writeFileSync(temp, value, { flag: 'wx' });
-    fs.renameSync(temp, file);
-  } catch (error) {
-    failure = error;
-  }
-  try { fs.rmSync(staging, { recursive: true, force: true }); }
-  catch (cleanup) {
-    if (failure) throw new Error(`${failure.message}; staging directory not removed: ${staging}; cleanup: ${cleanup.message}`);
-    throw cleanup;
-  }
-  if (failure) throw failure;
-}
 
 export function initProject(slug, language, base = path.join(ROOT, 'projects')) {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 64 ||
@@ -49,39 +25,6 @@ export function initProject(slug, language, base = path.join(ROOT, 'projects')) 
   for (const folder of ['original', 'E', 'build']) fs.mkdirSync(path.join(work, folder));
   write(path.join(work, 'project.json'), json({ name: slug, source_language: language, target_language: 'vi', adapter: null }));
   return work;
-}
-
-export function parseTable(bytes) {
-  const text = decodeUtf8(bytes);
-  const table = JSON.parse(text);
-  if (!table || Array.isArray(table) || typeof table !== 'object' ||
-      Object.values(table).some(value => typeof value !== 'string')) fail('Only a flat JSON object of string values is supported.');
-  const tokens = text.match(/"(?:\\.|[^"\\])*"|[{}:,]/g) || [];
-  const keys = tokens.filter((token, i) => tokens[i + 1] === ':').map(token => JSON.parse(token));
-  if (new Set(keys).size !== keys.length) fail('Duplicate JSON keys would lose data.');
-  if (keys.some(key => !key || /[\r\n\0]/.test(key))) fail('Keys must be non-empty single-line IDs.');
-  return table;
-}
-
-function render(bytes, table, translations) {
-  if (Object.entries(table).every(([key, value]) => translations[key] === value)) return bytes;
-  const translated = Object.fromEntries(Object.keys(table).map(key => [key, translations[key]]));
-  return Buffer.from(json(translated));
-}
-
-export function extractFlatJson(work, input) {
-  const project = readJson(path.join(work, 'project.json'));
-  if (fs.existsSync(path.join(work, 'corpus.jsonl')) || fs.existsSync(path.join(work, 'original/strings.json'))) {
-    fail('This project already has source data. Use a new project for a new source version.');
-  }
-  const bytes = fs.readFileSync(input);
-  const table = parseTable(bytes);
-  const corpus = Object.entries(table).map(([id, en], order) => ({ id, key: id, kind: 'text', en, vi: '', group: 'strings', order }));
-  if (!render(bytes, table, Object.fromEntries(corpus.map(row => [row.id, row.en]))).equals(bytes)) fail('Identity round trip failed.');
-  write(path.join(work, 'original/strings.json'), bytes);
-  write(path.join(work, 'corpus.jsonl'), corpus.map(row => JSON.stringify(row)).join('\n') + '\n');
-  write(path.join(work, 'project.json'), json({ ...project, adapter: 'flat-json', source_sha256: hash(bytes), identity_roundtrip: 'byte-identical' }));
-  return { entries: corpus.length, identity: 'byte-identical', sha256: hash(bytes) };
 }
 
 function readRows(file) {
@@ -109,16 +52,9 @@ function loadCorpus(work) {
   const rows = readRows(path.join(work, 'corpus.jsonl'));
   validateCorpus(rows);
   const project = readJson(path.join(work, 'project.json'));
-  if (project.adapter === 'flat-json') {
-    const bytes = fs.readFileSync(path.join(work, 'original/strings.json'));
-    if (hash(bytes) !== project.source_sha256) fail('Original source hash changed.');
-    const table = parseTable(bytes);
-    if (Object.keys(table).length !== rows.length || rows.some(row => !Object.hasOwn(table, row.id) || row.key !== row.id || row.en !== table[row.id])) {
-      fail('Corpus source/IDs changed since extraction. Create a new project for updated game text.');
-    }
-  }
-  if (project.adapter === 'rpg-maker-mv') loadMv(work, rows);
-  return { rows, project };
+  const adapter = projectAdapter(work, project.adapter);
+  const source = adapter?.load?.(work, project, rows);
+  return { rows, project, adapter, source };
 }
 
 export function buildBatches(work) {
@@ -240,8 +176,9 @@ export function appendBatch(work, selection) {
   return { name, lines: ids.length, appended: true };
 }
 
-export function inspectProject(work) {
-  const { rows: corpus, project } = loadCorpus(work);
+function inspect(work, needsWriter = false) {
+  const { rows: corpus, project, adapter, source } = loadCorpus(work);
+  if (needsWriter && !adapter) fail('This project needs an engine-specific rebuild adapter. See docs/workflow.md.');
   const { manifest, expected } = loadManifest(work, corpus);
   const byId = new Map(corpus.map(row => [row.id, row]));
   const config = readJson(path.join(work, 'qa.json'));
@@ -270,33 +207,35 @@ export function inspectProject(work) {
     if (!edits.has(id)) { errors.push(id + ': missing translation'); continue; }
     const value = edits.get(id);
     const row = byId.get(id);
-    const options = {};
-    if (project.adapter === 'rpg-maker-mv') options.braceTexts = { source: mvBraceText(row.en), target: mvBraceText(value) };
+    const review = adapter?.reviewText?.(row, value);
+    const options = review?.options ?? {};
     if (printf && !printf.has(id)) options.printf = false;
     errors.push(...validateTranslation(row.en, value, config, options).map(error => id + ': ' + error));
-    if (project.adapter === 'rpg-maker-mv') {
-      const mv = validateMv(row.en, value);
-      errors.push(...mv.errors.map(error => id + ': ' + error));
-      const lineError = mvLineError(row, value);
-      if (lineError) errors.push(id + ': ' + lineError);
-      warnings.push(...mv.warnings.map(warning => id + ': ' + warning));
-      if ((row.forbidden || '').split('').some(c => value.includes(c))) errors.push(id + ': source delimiter introduced');
-    }
+    for (const error of review?.errors ?? []) errors.push(id + ': ' + error);
+    for (const warning of review?.warnings ?? []) warnings.push(id + ': ' + warning);
     for (const token of row.tokens || []) {
       const regex = new RegExp(escapeRegex(token), 'g');
       if (matches(row.en, regex).length !== matches(value, regex).length) errors.push(id + ': literal token changed: ' + token);
     }
     translations[id] = value;
   }
+  for (const [id, error] of adapter?.reviewEdits?.(corpus, edits) ?? []) errors.push(id + ': ' + error);
   const pending = manifest.find(batch => batch.ids.some(id => !edits.has(id)));
   const nextBatch = pending ? { name: pending.name, missing: pending.ids.filter(id => !edits.has(id)).length } : null;
-  return { total: expected.size, translated: edits.size, errors, warnings, nextBatch, translations, corpus, manifest, language: project.source_language };
+  const result = { total: expected.size, translated: edits.size, errors, warnings, nextBatch, translations, corpus, manifest,
+    language: project.source_language, engineManifest: source?.engineManifest };
+  return { result, adapter, source };
 }
 
-function checked(work) {
-  const result = inspectProject(work);
-  if (result.errors.length) fail(`${result.errors.length} QA error(s):\n` + result.errors.slice(0, 30).join('\n'));
-  return result;
+export function inspectProject(work) {
+  return inspect(work).result;
+}
+
+function checked(work, needsWriter = false) {
+  const inspection = inspect(work, needsWriter);
+  const { errors } = inspection.result;
+  if (errors.length) fail(`${errors.length} QA error(s):\n` + errors.slice(0, 30).join('\n'));
+  return inspection;
 }
 
 function renderDialogue(work, { corpus, manifest, translations, language }) {
@@ -342,8 +281,7 @@ function exportDialogue(work) {
   return file;
 }
 
-function writeFinal(work, result) {
-  const report = renderDialogue(work, result);
+function writeFinal(work, result, report) {
   write(path.join(work, 'final.json'), json(result.translations));
   const summary = { entries: Object.keys(result.translations).length, errors: 0 };
   if (report) {
@@ -354,58 +292,43 @@ function writeFinal(work, result) {
 }
 
 export function finalize(work) {
-  return writeFinal(work, checked(work));
-}
-
-function rebuildAdapter(work) {
-  const project = readJson(path.join(work, 'project.json'));
-  if (!['flat-json', 'rpg-maker-mv'].includes(project.adapter)) fail('This project needs an engine-specific rebuild adapter. See docs/workflow.md.');
-  return project.adapter;
-}
-
-function writeBuild(work, adapter, final) {
-  if (adapter === 'rpg-maker-mv') return rebuildMv(work, final);
-  const bytes = fs.readFileSync(path.join(work, 'original/strings.json'));
-  const table = parseTable(bytes);
-  const output = render(bytes, table, final);
-  if (!equal(parseTable(output), final)) fail('Rebuilt output differs from final translations.');
-  const file = path.join(work, 'build/strings.vi.json');
-  write(file, output);
-  return file;
+  const { result } = checked(work);
+  return writeFinal(work, result, renderDialogue(work, result));
 }
 
 export function rebuild(work) {
-  const adapter = rebuildAdapter(work);
-  const { translations } = checked(work);
+  const { adapter, source, result } = checked(work, true);
   const final = readJson(path.join(work, 'final.json'));
-  if (!equal(final, translations)) fail('final.json is stale or modified. Run finalize again.');
-  return writeBuild(work, adapter, final);
+  if (!equal(final, result.translations)) fail('final.json is stale or modified. Run finalize again.');
+  return adapter.build(work, source, result);
 }
 
 export function build(work) {
-  const adapter = rebuildAdapter(work);
-  const result = checked(work);
-  const summary = writeFinal(work, result);
-  return { ...summary, warnings: result.warnings.length, first_warnings: result.warnings.slice(0, 10),
-    artifact: writeBuild(work, adapter, result.translations) };
+  const { adapter, source, result } = checked(work, true);
+  const report = renderDialogue(work, result);
+  const artifact = adapter.build(work, source, result);
+  const summary = writeFinal(work, result, report);
+  return { ...summary, warnings: result.warnings.length, first_warnings: result.warnings.slice(0, 10), artifact };
 }
 
 async function main() {
-  const [command, input, extra, ...rest] = process.argv.slice(2);
-  const arity = { init: 2, extract: 2, 'extract-mv': 2, batch: 1, 'append-batch': 2, 'export-dialogue': 1, check: 1, status: 1,
+  const [command, input, extra, source] = process.argv.slice(2);
+  const arity = { init: 2, extract: 2, 'extract-mv': 2, 'extract-engine': 3, 'inspect-unity': 1, batch: 1, 'append-batch': 2, 'export-dialogue': 1, check: 1, status: 1,
     finalize: 1, rebuild: 1, build: 1, 'prune-builds': extra === '--apply' ? 2 : 1 };
-  if (!Object.hasOwn(arity, command) || rest.length || process.argv.slice(3).length !== arity[command]) {
-    fail('Usage: workflow.mjs init <slug> <source-language> | extract <project> <flat-json> | extract-mv <project> <www-directory> | append-batch <project> <bNNN_type.jsonl> | prune-builds <project> [--apply] | batch|export-dialogue|check|status|finalize|rebuild|build <project>');
+  if (!Object.hasOwn(arity, command) || process.argv.slice(3).length !== arity[command]) {
+    fail('Usage: workflow.mjs init <slug> <source-language> | extract <project> <flat-json> | extract-mv <project> <www-directory> | extract-engine <project> <engine> <source-directory> | inspect-unity <file.assets> | append-batch <project> <bNNN_type.jsonl> | prune-builds <project> [--apply] | batch|export-dialogue|check|status|finalize|rebuild|build <project>');
   }
   const work = path.resolve(input);
   switch (command) {
     case 'init': return initProject(input, extra);
     case 'extract': return extractFlatJson(work, path.resolve(extra));
-    case 'extract-mv': return extractMv(work, path.resolve(extra));
+    case 'extract-mv': return extractEngine(work, 'mv', path.resolve(extra));
+    case 'extract-engine': return extractEngine(work, extra, path.resolve(source));
+    case 'inspect-unity': return JSON.stringify(inspectUnity(work), null, 2);
     case 'batch': return buildBatches(work).map(({ name, lines }) => ({ name, lines }));
     case 'append-batch': return appendBatch(work, path.resolve(extra));
     case 'export-dialogue': return exportDialogue(work);
-    case 'check': { const { total, translated, warnings } = checked(work); return { total, translated, errors: 0, warnings: warnings.length, first_warnings: warnings.slice(0, 10) }; }
+    case 'check': { const { total, translated, warnings } = checked(work).result; return { total, translated, errors: 0, warnings: warnings.length, first_warnings: warnings.slice(0, 10) }; }
     case 'status': { const { total, translated, errors, warnings, nextBatch } = inspectProject(work); return { total, translated, next_batch: nextBatch, errors: errors.length, first_errors: errors.slice(0, 10), warnings: warnings.length, first_warnings: warnings.slice(0, 10) }; }
     case 'finalize': return finalize(work);
     case 'rebuild': return rebuild(work);

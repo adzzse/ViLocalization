@@ -121,7 +121,7 @@ Giữ nguồn chưa hỗ trợ trong census của game; không dịch mọi stri
   Đọc ngược phải khớp tất cả occurrence trong final. Font, layout, rà ngôn ngữ và
   playtest vẫn cần thực hiện riêng.
 
-**Gói bàn giao:** `build/mv-patch/` chứa file runtime đã đổi dưới `www/`,
+**Gói bàn giao:** `build/preview-r<N>/` chứa file runtime đã đổi dưới `www/`,
 `patch-manifest.json`, `INSTALL.txt` và `patch.zip`. Python `zipfile` tạo ZIP theo
 allowlist, mở lại và đối chiếu tên file/bytes/CRC. Backup và file không đổi không
 đi vào payload. Manifest ghi hash trước/sau, hash compatibility của nguồn đã
@@ -130,8 +130,7 @@ chụp và `playtest: not-run`; không chứa đường dẫn game cá nhân.
 Rebuild yêu cầu thư mục game nguồn vẫn truy cập được và toàn bộ file đã chụp
 khớp hash; nguồn đổi phải tạo project mới. Nếu chuyển máy, đặt lại nguồn tại
 đường dẫn cũ hoặc trích xuất project mới, không sửa manifest để bỏ qua guard.
-Đích đã tồn tại bị từ chối; giữ/chuyển build trước sang tên milestone khác trước
-khi dựng lại. Không có installer tự động: kiểm compatibility hash, đóng game,
+Mỗi lần dựng thành công tạo revision tiếp theo. Trước khi cài, kiểm compatibility hash, đóng game,
 backup các file sẽ ghi đè ra nơi riêng rồi mới cài khi được yêu cầu. Rollback bằng
 backup đã kiểm hash; giữ saves riêng. Hash chỉ ràng buộc nguồn đã chụp, không
 chứng minh tương thích mọi ảnh, audio hoặc bản game khác.
@@ -183,7 +182,8 @@ node scripts/workflow.mjs finalize projects/my-wolf-1-0
 python -X utf8 scripts/wolf_rpg.py rebuild projects/my-wolf-1-0 projects/my-wolf-1-0/build/pilot-01
 ```
 
-Project giữ `adapter: null`; lệnh Node `rebuild` dành cho flat JSON sẽ từ chối.
+Project giữ `adapter: null` để tiếp tục rà và chọn chuỗi database. CLI Node
+nhận diện tuyến WOLF qua `original/wolf/manifest.json`.
 Writer WOLF kiểm hash nguồn/dump, ID/nguyên văn corpus, QA và tính mới của final.json;
 sau đó đọc ngược toàn bộ JSON để so cả text lẫn các trường còn lại. Output phải là
 **thư mục mới trong build/**. Chọn tên khác cho lượt dựng tiếp theo.
@@ -196,6 +196,101 @@ chuẩn bị thành dữ liệu rời trước. Game mã hóa/nén hoặc serial
 gate identity từ chối, kể cả khi WolfTL có thể đọc chúng. Legacy CP932 có thể
 round trip nhưng không chứa đầy đủ dấu Việt; đọc ngược sẽ chặn chữ bị mất hoặc đổi.
 Chỉ chốt hỗ trợ một game sau canary/font/layout và save/load trên bản sao.
+
+CLI chung giữ cách đọc và ghi này. Dùng `extract-engine <project> wolf-rpg <Data>`
+thay lệnh Python extract và `build <project>` sau khi dịch. Bản dựng chung ở
+`build/preview-r<N>/` có ZIP đã đọc lại, hash tương thích và hướng dẫn cài vào bản sao.
+CLI Python vẫn nhận thư mục output riêng, phù hợp khi dựng nhiều bản thử.
+
+## RPG Maker MZ
+
+Truyền root game hoặc project chứa `data/` và `js/rmmz_core.js` nhận diện là MZ.
+Tuyến này dùng chung parser event, choice, database và QA với MV, thêm tên người
+nói của lệnh Show Text 101. [Tài liệu Show Text của MZ](https://rpgmakerofficial.com/product/MZ_help-en/01_10_01.html).
+
+```powershell
+node scripts/workflow.mjs extract-engine projects/my-mz-1-0 mz "D:/Games/MyMZ"
+node scripts/workflow.mjs batch projects/my-mz-1-0
+```
+
+Sau khi dịch, chạy `build`. ZIP ở `build/preview-r<N>/patch.zip` dùng các đường dẫn
+`data/` tính từ root game. Xem `mz-report.json` để kiểm plugin, TXT và command
+ngoài phạm vi. MZ chưa có parser plugin chuyên biệt. VX Ace, VX và XP cần
+reader/writer riêng cho dữ liệu RGSS.
+
+## Ren’Py
+
+Tạo template `vi` bằng lệnh `translate vi --empty` của phiên bản Ren’Py tương thích.
+Chép các tệp template đã chọn vào thư mục staging, giữ đường dẫn
+`game/tl/vi/**/*.rpy`. Adapter giữ ID thoại, lệnh, speaker, các token và khóa
+`old`. Writer điền lời thoại và literal `new`. [CLI dịch của Ren’Py](https://www.renpy.org/doc/html/cli.html#translation-and-localization).
+
+```powershell
+node scripts/workflow.mjs extract-engine projects/my-renpy-1-0 renpy "D:/Staging/MyRenPy"
+```
+
+Dùng `batch` và `build` như workflow chung. ZIP xuất ở `build/preview-r<N>/`.
+Hash nguồn ở manifest là hash template đã stage.
+Thử `compile`, chọn locale `vi` và kiểm thoại/menu với font trên bản sao.
+Tuyến này dành cho template có comment thoại nguồn và cặp `old/new` trên từng
+dòng. RPA, script chỉ còn `.rpyc`, block style/Python và literal nhiều dòng
+cần chuẩn bị bằng [tuyến Ren’Py theo game](research/renpy-unity-tooling.md#renpy-tuyến-mặc-định).
+
+## Godot 4
+
+Stage các tệp nguồn `.tscn` và `.tres` UTF-8 không BOM với `format=3` hoặc
+`format=4`. Giữ đường dẫn tính từ root project. Adapter đọc các giá trị string
+trực tiếp của `text`, `tooltip_text` và `placeholder_text`. Với `RichTextLabel`
+khai báo tường minh, writer bảo vệ thứ tự BBCode và payload URL/ảnh.
+[Định dạng scene text](https://docs.godotengine.org/en/4.5/engine_details/file_formats/tscn.html) ·
+[Hằng số định dạng của Godot 4.5.2](https://github.com/godotengine/godot/blob/4.5.2-stable/scene/resources/resource_format_text.h).
+
+```powershell
+node scripts/workflow.mjs extract-engine projects/my-godot-1-0 godot "D:/Staging/MyGodot"
+```
+
+`build/preview-r<N>/` chứa các tài nguyên đã đổi. Áp dụng cho bản sao project
+nguồn, rồi kiểm trong Godot và export bằng preset của project. Với game chỉ có
+PCK (rời hoặc nhúng), scene nhị phân, chữ trong GDScript, bảng dịch và chuỗi
+runtime, chọn reader/writer theo định dạng và đường game nạp thực tế.
+
+## Unity TextAsset
+
+Tuyến offline này đọc file serialized `.assets` định dạng 17–22 và sửa đúng các
+khóa trong JSON phẳng UTF-8 có value string của một TextAsset được chọn mỗi tệp.
+Dùng venv để cài UnityPy và trỏ `VILOC_UNITY_PYTHON` vào executable Python đó.
+[UnityPy 1.25.4](https://pypi.org/project/UnityPy/1.25.4/) ·
+[Định dạng Player data của Unity](https://github.com/Unity-Technologies/UnityDataTools/blob/main/Documentation/playerbuild-format.md).
+
+```powershell
+python -m venv .codex/unity-venv
+& ./.codex/unity-venv/Scripts/python.exe -m pip install -r scripts/engines/requirements-unity.txt
+$env:VILOC_UNITY_PYTHON = (Resolve-Path .codex/unity-venv/Scripts/python.exe).Path
+node scripts/workflow.mjs inspect-unity "D:/Games/MyUnity/MyUnity_Data/resources.assets"
+```
+
+`inspect-unity` liệt kê tên, path ID và các khóa của những TextAsset JSON phù hợp.
+Stage tệp `.assets` giữ đúng đường dẫn tính từ root game. Chọn file, object và
+khóa hiển thị trong `unity-textassets.json` tại root staging.
+
+```json
+{
+  "MyUnity_Data/resources.assets": {
+    "pathId": "42",
+    "keys": ["menu.start", "menu.exit"]
+  }
+}
+```
+
+```powershell
+node scripts/workflow.mjs extract-engine projects/my-unity-1-0 unity "D:/Staging/MyUnity"
+```
+
+Giữ `pathId` dạng chuỗi thập phân để không mất độ chính xác 64 bit. Dùng `batch`
+và `build`. Writer đọc lại tệp đã ghi, so text và kiểm phần ngoài object được
+chọn. ZIP ở `build/preview-r<N>/`. Thử nạp asset và kiểm font UGUI/TMP trên bản
+sao game. AssetBundle/Addressables, StringTable, bảng lồng nhau và nội dung
+runtime cần reader/writer tương ứng.
 
 ## Kiểm tra và cập nhật
 

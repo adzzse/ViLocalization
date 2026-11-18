@@ -94,6 +94,18 @@ def control_tokens(text):
     return tokens
 
 
+def translation_error(source, target):
+    if not isinstance(target, str) or "\0" in target:
+        return "WOLF translations must be strings without NUL characters"
+    try:
+        target.encode("utf-8")
+    except UnicodeEncodeError:
+        return "WOLF translation contains an invalid Unicode scalar"
+    if control_tokens(target) != control_tokens(source):
+        return "WOLF control-code sequence changed"
+    return None
+
+
 def catalog(dumps):
     """Keep unambiguous display text separate from values needing game-specific review."""
     rows = []
@@ -187,6 +199,18 @@ def require_identity(data, rebuilt):
 
 
 def extract(work, data):
+    lock = work.resolve() / ".engine-extract-lock"
+    try:
+        lock.mkdir()
+    except FileExistsError:
+        raise ValueError("Source extraction already running or interrupted. See docs/workflow.md.") from None
+    try:
+        return extract_source(work, data)
+    finally:
+        lock.rmdir()
+
+
+def extract_source(work, data):
     work, data = work.resolve(), data.resolve()
     project = read_json(work / "project.json")
     if project.get("adapter") is not None:
@@ -287,23 +311,22 @@ def affected_files(file):
     return {"BasicData/" + path.with_suffix(suffix).name for suffix in (".dat", ".project")}
 
 
-def rebuild(work, output):
+def rebuild(work, output, zip_patch=False, *, translations=None):
     work, output = work.resolve(), output.resolve()
     if output == work / "build" or not output.is_relative_to(work / "build"):
         raise ValueError("Choose a new output directory inside this project's build/.")
     if output.exists():
         raise FileExistsError("Output already exists; choose another build directory.")
     original, manifest, dumps, rows = load_source(work)
-    translations = checked_final(work)
+    if translations is None:
+        translations = checked_final(work)
     if set(translations) != set(rows):
         raise ValueError("Final translations must cover exactly the corpus occurrences.")
     changed = set()
     for key, value in translations.items():
-        if not isinstance(value, str) or "\0" in value:
-            raise ValueError("Translations must be strings without NUL characters.")
         row = rows[key]
-        if control_tokens(value) != control_tokens(row["en"]):
-            raise ValueError("WOLF control-code sequence changed: " + key)
+        if error := translation_error(row["en"], value):
+            raise ValueError(f"{error}: {key}")
         if value == row["en"]:
             continue
         target = dumps[row["file"]]
@@ -343,10 +366,22 @@ def rebuild(work, output):
             shutil.copyfile(rebuilt / name, target)
         report = {"files": {name: {"original_sha256": manifest["source"][name], "sha256": hashes[name]}
                             for name in patch_files}, "readback": "exact-json-match", "playtest": "not-run"}
+        if zip_patch:
+            report["adapter"] = "wolf-rpg"
+            report["files"] = {"data/" + name: item for name, item in report["files"].items()}
+            report["compatibility"] = {"data/" + name: digest for name, digest in manifest["source"].items()}
+            (delivery / "INSTALL.txt").write_text(
+                "Match the compatibility SHA256 values against the loose Data files in a game copy.\n"
+                "Close the game and back up the affected files before applying the data/ payload.\n"
+                "Restore those backups to roll back. This build has not been playtested.\n", encoding="utf-8")
         write_json(delivery / "patch-manifest.json", report)
+        if zip_patch:
+            from pack_patch import pack
+            pack(delivery)
         output.parent.mkdir(parents=True, exist_ok=True)
         delivery.rename(output)
-    return {"output": str(output), "changed_files": len(patch_files), "readback": "exact-json-match"}
+    return {"output": str(output), "changed_files": len(patch_files), "readback": "exact-json-match",
+            **({"archive": str(output / "patch.zip")} if zip_patch else {})}
 
 
 def main():
@@ -358,8 +393,24 @@ def main():
     writer = commands.add_parser("rebuild", help="Validate finalized edits and write a fresh build with read-back verification")
     writer.add_argument("project", type=Path)
     writer.add_argument("output", type=Path)
+    writer.add_argument("--zip", action="store_true", help="Include a verified ZIP and instructions")
+    commands.add_parser("check-text", help="Check the workflow's JSON source/translation pairs from stdin")
+    patch = commands.add_parser("write-patch", help="Render the workflow's checked translation snapshot from stdin")
+    patch.add_argument("project", type=Path)
+    patch.add_argument("output", type=Path)
     args = parser.parse_args()
-    result = extract(args.project, args.data) if args.command == "extract" else rebuild(args.project, args.output)
+    if args.command == "extract":
+        result = extract(args.project, args.data)
+    elif args.command == "rebuild":
+        result = rebuild(args.project, args.output, args.zip)
+    elif args.command == "check-text":
+        pairs = json.load(sys.stdin)
+        result = [[key, error] for key, source, target in pairs if (error := translation_error(source, target))]
+    else:
+        translations = json.load(sys.stdin, object_pairs_hook=unique_object)
+        if not isinstance(translations, dict):
+            raise ValueError("Expected a translation object.")
+        result = rebuild(args.project, args.output, True, translations=translations)
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 

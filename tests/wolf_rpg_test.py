@@ -172,6 +172,21 @@ class NativeWorkflowTests(unittest.TestCase):
         self.assertEqual((self.work / "original/wolf/data/BasicData/CommonEvent.dat").read_bytes(), original)
         self.run_process([sys.executable, str(ROOT / "scripts/wolf_rpg.py"), "rebuild", str(self.work), str(output)], success=False)
 
+    def test_shared_cli_builds_verified_patch_zip(self):
+        from zipfile import ZipFile
+
+        workflow = ["node", str(ROOT / "scripts/workflow.mjs")]
+        self.run_process(workflow + ["extract-engine", str(self.work), "wolf-rpg", str(self.data)])
+        row = wolf.read_rows(self.work / "corpus.jsonl")[0]
+        self.finalize({row["id"]: "Chào, \\v[1]!\nSẵn sàng chưa?"})
+        self.run_process(workflow + ["build", str(self.work)])
+        output = self.work / "build/preview-r1"
+        name = "data/BasicData/CommonEvent.dat"
+        self.assertEqual(list(wolf.read_json(output / "patch-manifest.json")["files"]), [name])
+        with ZipFile(output / "patch.zip") as archive:
+            self.assertEqual(set(archive.namelist()), {name, "patch-manifest.json", "INSTALL.txt"})
+            self.assertEqual(archive.read(name), (output / name).read_bytes())
+
     def test_corpus_bom_is_accepted_for_check_and_rebuild(self):
         self.extract()
         self.finalize()
@@ -241,7 +256,7 @@ class NativeWorkflowTests(unittest.TestCase):
         result = self.run_process(["node", str(ROOT / "scripts/workflow.mjs"), "check", str(self.work)], success=False)
         self.assertIn("ordered token changed", result.stderr)
 
-    def test_rebuild_checks_complete_nested_control_order_beyond_generic_regex_qa(self):
+    def test_check_and_rebuild_reject_nested_control_reordering(self):
         original = self.source.read_bytes()
         text = r"\udb[\v[1]:2:3] and \udb[\v[1]:4:5]"
         old = b"Status: \\v[2]"
@@ -252,7 +267,14 @@ class NativeWorkflowTests(unittest.TestCase):
         rows = wolf.read_rows(self.work / "corpus.jsonl")
         key = next(row["id"] for row in rows if row["en"] == text)
         swapped = r"\udb[\v[1]:4:5] and \udb[\v[1]:2:3]"
-        self.finalize({key: swapped})
+        self.finalize()
+        batches = wolf.read_json(self.work / "B/manifest.json")
+        batch = next(batch for batch in batches if key in batch["ids"])
+        wolf.write_rows(self.work / "E" / (batch["name"] + ".part02.jsonl"), [{"id": key, "vi": swapped}])
+        workflow = ["node", str(ROOT / "scripts/workflow.mjs")]
+        for command in ("check", "build"):
+            result = self.run_process(workflow + [command, str(self.work)], success=False)
+            self.assertIn("control-code sequence", result.stderr)
         output = self.work / "build/nested-reorder"
         with self.assertRaisesRegex(ValueError, "control-code sequence"):
             wolf.rebuild(self.work, output)

@@ -1,12 +1,10 @@
 import * as fs from 'node:fs';
 import path from 'node:path';
-import { createHash } from 'node:crypto';
-import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
-import { decode, jsonDocument, renderDocument } from './mv_text.mjs';
+import { decode, jsonDocument, mvBraceText, renderDocument, validateMv } from './mv_text.mjs';
+import { sha256 as hash, writePatch } from './patch.mjs';
+import { withExtractionLock } from './project-files.mjs';
 
-const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const read = file => JSON.parse(decode(fs.readFileSync(file)).replace(/^\uFEFF/, ''));
 const save = (file, data) => fs.writeFileSync(file, JSON.stringify(data, null, 2) + '\n', { flag: 'wx' });
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -19,6 +17,15 @@ export function mvLineError(row, value) {
   }
   return value.includes('\n') && !row.en.includes('\n') ? 'line count changed (source has one line)' : undefined;
 }
+
+export function reviewMv(row, value) {
+  const { errors, warnings } = validateMv(row.en, value);
+  const lineError = mvLineError(row, value);
+  if (lineError) errors.push(lineError);
+  if ([...(row.forbidden || '')].some(delimiter => value.includes(delimiter))) errors.push('source delimiter introduced');
+  const options = { braceTexts: { source: mvBraceText(row.en), target: mvBraceText(value) } };
+  return { errors, warnings, options };
+}
 const inside = (root, target) => {
   const relative = path.relative(root, target);
   return !path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep);
@@ -28,6 +35,11 @@ const pluginFields = {
   Galv_QuestLog: ['Quest Command', 'Active Cmd Txt', 'Completed Cmd Txt', 'Failed Cmd Txt', 'Desc Txt', 'Objectives Txt', 'Difficulty Txt', 'No Tracked Quest', 'Pop New Quest', 'Pop Complete Quest', 'Pop Fail Quest', 'Pop New Objective', 'Pop Complete Objective', 'Pop Fail Objective'],
   RecipeCrafting: ['Dismantle Category', 'Main Menu String', 'Required Level Text', 'Required Material Text', 'Returned Material Text', 'Reverse Recipe Prefix', 'Success Rate Text', 'Exp Gained Text', 'Crafting Cost Text', 'Crafting Text', 'Crafted Text', 'Crafting Failed', 'Dismantle Text', 'Dismantled Text', 'Dismantle Fail', 'Max Level Test']
 };
+const editions = {
+  mv: { core: 'js/rpg_core.js', prefix: 'www/' },
+  mz: { core: 'js/rmmz_core.js', prefix: '' }
+};
+export const isRpgMaker = adapter => adapter === 'rpg-maker-mv' || adapter === 'rpg-maker-mz';
 
 function safeFile(root, relative) {
   if (!relative || relative.includes('\\') || relative.split('/').some(p => !p || p === '.' || p === '..' || p.includes(':'))) throw new Error('Unsafe source path: ' + relative);
@@ -90,7 +102,7 @@ function questDocument(bytes, separator) {
   return { text, slots };
 }
 
-function catalog(files) {
+function catalog(files, edition) {
   const docs = new Map();
   const rows = [];
   const report = { sources: {}, excluded_commands: {}, unsupported_plugins: [], unhandled_text_files: [], coverage: 'Selected display fields only; scripts, images, editor names and unknown plugins are not covered.' };
@@ -109,15 +121,23 @@ function catalog(files) {
     report.sources[file] = (report.sources[file] || 0) + 1;
   }
   function commands(file, list, location, context) {
-    if (!Array.isArray(list)) throw new Error('Expected MV command list: ' + file);
+    if (!Array.isArray(list)) throw new Error('Expected RPG Maker command list: ' + file);
     for (let i = 0; i < list.length; i++) {
       const cmd = list[i];
-      if (!cmd || !Number.isInteger(cmd.code) || !Array.isArray(cmd.parameters)) throw new Error('Invalid MV event command: ' + file);
+      if (!cmd || !Number.isInteger(cmd.code) || !Array.isArray(cmd.parameters)) throw new Error('Invalid RPG Maker event command: ' + file);
       if (cmd.code === 101 || cmd.code === 105) {
+        let speaker = 'unknown';
+        if (edition === 'mz' && cmd.code === 101 && cmd.parameters[4] !== undefined) {
+          if (typeof cmd.parameters[4] !== 'string') throw new Error('Expected MZ speaker name string: ' + file);
+          if (cmd.parameters[4].trim()) {
+            speaker = cmd.parameters[4];
+            add(file, [[...location, i, 'parameters', 4]], 'text', context);
+          }
+        }
         const continuation = cmd.code === 101 ? 401 : 405;
         const locations = [];
         while (list[i + 1]?.code === continuation) locations.push([...location, ++i, 'parameters', 0]);
-        if (locations.length) add(file, locations, 'dlg', { ...context, speaker: 'unknown', message: cmd.parameters });
+        if (locations.length) add(file, locations, 'dlg', { ...context, speaker, message: cmd.parameters });
       } else if (cmd.code === 102) {
         if (!Array.isArray(cmd.parameters[0])) throw new Error('Invalid MV choices');
         cmd.parameters[0].forEach((choice, index) => {
@@ -131,7 +151,7 @@ function catalog(files) {
           }
           add(file, locations, 'choice', context);
         });
-      } else if ([355, 655, 356, 401, 405].includes(cmd.code)) {
+      } else if ([355, 655, 356, 401, 405].includes(cmd.code) || edition === 'mz' && [357, 657].includes(cmd.code)) {
         report.excluded_commands[cmd.code] = (report.excluded_commands[cmd.code] || 0) + 1;
       }
     }
@@ -164,6 +184,10 @@ function catalog(files) {
   if (!Array.isArray(pluginDoc.value)) throw new Error('Expected plugin array');
   pluginDoc.value.forEach((plugin, i) => {
     if (!plugin.status) return;
+    if (edition === 'mz') {
+      report.unsupported_plugins.push(plugin.name);
+      return;
+    }
     if (!pluginFields[plugin.name]) report.unsupported_plugins.push(plugin.name);
     for (const field of pluginFields[plugin.name] || []) add('js/plugins.js', [[i, 'parameters', field]]);
     if (plugin.name === 'Galv_QuestLog') {
@@ -227,19 +251,30 @@ function renderSources(source, translations) {
   return output;
 }
 
-export function extractMv(work, root) {
+export const extractMv = (work, root) => extractRpgMaker(work, root, 'mv');
+
+export function extractRpgMaker(work, root, edition) {
+  return withExtractionLock(work, () => extractRpgMakerSource(work, root, edition));
+}
+
+function extractRpgMakerSource(work, root, edition) {
+  if (!Object.hasOwn(editions, edition)) throw new Error('Unknown RPG Maker edition.');
+  const { core } = editions[edition];
+  const title = edition.toUpperCase();
   const project = read(path.join(work, 'project.json'));
-  const snapshot = path.join(work, 'original/mv');
+  const snapshot = path.join(work, 'original', edition);
   const corpusFile = path.join(work, 'corpus.jsonl');
-  const reportFile = path.join(work, 'mv-report.json');
+  const reportFile = path.join(work, edition + '-report.json');
   const qaFile = path.join(work, 'qa.json');
   const projectFile = path.join(work, 'project.json');
-  if (project.adapter || [snapshot, corpusFile, reportFile].some(file => fs.existsSync(file))) throw new Error('Use a fresh project for MV extraction.');
+  if (project.adapter || [snapshot, corpusFile, reportFile].some(file => fs.existsSync(file))) throw new Error(`Use a fresh project for ${title} extraction.`);
   root = fs.realpathSync(root);
   if (inside(root, fs.realpathSync(work)) || inside(fs.realpathSync(work), root)) throw new Error('Keep project and game in separate directories.');
   const files = new Map(sourceNames(root).map(file => [file, fs.readFileSync(safeFile(root, file))]));
-  if (!files.has('js/rpg_core.js') || !decode(files.get('js/rpg_core.js')).match(/RPGMAKER_NAME\s*=\s*['"]MV['"]/)) throw new Error('Expected an RPG Maker MV www directory.');
-  const source = catalog(files);
+  if (!files.has(core) || !new RegExp(`RPGMAKER_NAME\\s*=\\s*(['"])${title}\\1`).test(decode(files.get(core)))) {
+    throw new Error(edition === 'mv' ? 'Expected an RPG Maker MV www directory.' : 'Expected an RPG Maker MZ game or project root.');
+  }
+  const source = catalog(files, edition);
   for (const [file, doc] of source.docs) assert.deepEqual(renderDocument(doc, new Map()), files.get(file), 'Identity round trip: ' + file);
   const manifest = { source_root: root, files: Object.fromEntries([...files].map(([file, bytes]) => [file, hash(bytes)])), report: source.report };
   const qa = read(qaFile);
@@ -251,7 +286,7 @@ export function extractMv(work, root) {
   qa.ordered_patterns = qa.ordered_patterns.filter(p => p !== String.raw`\\[A-Za-z]+\[[^\]\r\n]*\]`);
   const qaBytes = fs.readFileSync(qaFile);
   const projectBytes = fs.readFileSync(projectFile);
-  const stage = fs.mkdtempSync(path.join(work, '.mv-extract-'));
+  const stage = fs.mkdtempSync(path.join(work, `.${edition}-extract-`));
   const published = [];
   try {
     const stagedSnapshot = path.join(stage, 'snapshot');
@@ -263,14 +298,14 @@ export function extractMv(work, root) {
     }
     save(path.join(stagedSnapshot, 'manifest.json'), manifest);
     fs.writeFileSync(path.join(stage, 'corpus.jsonl'), source.rows.map(row => JSON.stringify(row)).join('\n') + '\n', { flag: 'wx' });
-    save(path.join(stage, 'mv-report.json'), source.report);
+    save(path.join(stage, 'report.json'), source.report);
     fs.writeFileSync(path.join(stage, 'qa.json'), JSON.stringify(qa, null, 2) + '\n', { flag: 'wx' });
-    fs.writeFileSync(path.join(stage, 'project.json'), JSON.stringify({ ...project, adapter: 'rpg-maker-mv', source_sha256: hash(fs.readFileSync(path.join(stagedSnapshot, 'manifest.json'))), identity_roundtrip: 'byte-identical' }, null, 2) + '\n', { flag: 'wx' });
+    fs.writeFileSync(path.join(stage, 'project.json'), JSON.stringify({ ...project, adapter: 'rpg-maker-' + edition, source_sha256: hash(fs.readFileSync(path.join(stagedSnapshot, 'manifest.json'))), identity_roundtrip: 'byte-identical' }, null, 2) + '\n', { flag: 'wx' });
     fs.renameSync(stagedSnapshot, snapshot);
     published.push(snapshot);
     fs.renameSync(path.join(stage, 'corpus.jsonl'), corpusFile);
     published.push(corpusFile);
-    fs.renameSync(path.join(stage, 'mv-report.json'), reportFile);
+    fs.renameSync(path.join(stage, 'report.json'), reportFile);
     published.push(reportFile);
     fs.renameSync(path.join(stage, 'qa.json'), qaFile);
     fs.renameSync(path.join(stage, 'project.json'), projectFile);
@@ -294,54 +329,39 @@ export function extractMv(work, root) {
 }
 
 export function loadMv(work, rows, live = false) {
-  const snapshot = path.join(work, 'original/mv');
+  const project = read(path.join(work, 'project.json'));
+  const edition = project.adapter === 'rpg-maker-mz' ? 'mz' : 'mv';
+  const title = edition.toUpperCase();
+  const snapshot = path.join(work, 'original', edition);
   const manifestFile = path.join(snapshot, 'manifest.json');
-  if (hash(fs.readFileSync(manifestFile)) !== read(path.join(work, 'project.json')).source_sha256) throw new Error('MV source manifest changed.');
+  if (hash(fs.readFileSync(manifestFile)) !== project.source_sha256) throw new Error(`${title} source manifest changed.`);
   const manifest = read(manifestFile);
   const files = new Map();
-  if (live && !same(sourceNames(manifest.source_root), Object.keys(manifest.files))) throw new Error('Live MV source file list changed.');
+  if (live && !same(sourceNames(manifest.source_root), Object.keys(manifest.files))) throw new Error(`Live ${title} source file list changed.`);
   for (const [file, digest] of Object.entries(manifest.files)) {
     const bytes = fs.readFileSync(safeFile(snapshot, file));
-    if (hash(bytes) !== digest) throw new Error('MV original source hash changed: ' + file);
-    if (live && hash(fs.readFileSync(safeFile(manifest.source_root, file))) !== digest) throw new Error('Live MV source hash changed: ' + file);
+    if (hash(bytes) !== digest) throw new Error(`${title} original source hash changed: ${file}`);
+    if (live && hash(fs.readFileSync(safeFile(manifest.source_root, file))) !== digest) throw new Error(`Live ${title} source hash changed: ${file}`);
     files.set(file, bytes);
   }
-  const source = catalog(files);
-  if (rows && !same(rows.map(({ vi, ...row }) => row), source.rows.map(({ vi, ...row }) => row))) throw new Error('MV corpus source/IDs/locations changed.');
-  return { ...source, files, manifest };
+  const source = catalog(files, edition);
+  if (rows && !same(rows.map(({ vi, ...row }) => row), source.rows.map(({ vi, ...row }) => row))) throw new Error(`${title} corpus source/IDs/locations changed.`);
+  return { ...source, files, manifest, edition };
 }
 
-export function rebuildMv(work, translations) {
+export function rebuildMv(work, translations, output) {
   const source = loadMv(work, null, true);
-  if (!same(Object.keys(translations).sort(), source.rows.map(r => r.id).sort())) throw new Error('Final MV occurrences differ.');
+  if (!same(Object.keys(translations).sort(), source.rows.map(r => r.id).sort())) throw new Error('Final RPG Maker occurrences differ.');
   const changed = renderSources(source, translations);
-  const readback = catalog(new Map([...source.files, ...changed]));
-  for (const row of readback.rows) if (translations[row.id] !== row.en) throw new Error('MV readback differs: ' + row.id);
-  assert.equal(readback.rows.length, source.rows.length, 'MV readback occurrence count changed');
-  const output = path.join(work, 'build/mv-patch');
-  if (fs.existsSync(output)) throw new Error('build/mv-patch already exists; preserve/move the previous build first.');
-  const stage = fs.mkdtempSync(path.join(work, 'build/.mv-'));
-  try {
-    const payload = {};
-    for (const [file, bytes] of changed) {
-      if (bytes.equals(source.files.get(file))) continue;
-      const name = 'www/' + file;
-      const target = path.join(stage, name);
-      fs.mkdirSync(path.dirname(target), { recursive: true });
-      fs.writeFileSync(target, bytes, { flag: 'wx' });
-      payload[name] = { original_sha256: source.manifest.files[file], sha256: hash(bytes) };
-    }
-    save(path.join(stage, 'patch-manifest.json'), { adapter: 'rpg-maker-mv', files: payload,
-      compatibility: Object.fromEntries(Object.entries(source.manifest.files).map(([file, digest]) => ['www/' + file, digest])),
-      readback: 'exact-text-and-unchanged-surrounding-bytes', playtest: 'not-run' });
-    fs.writeFileSync(path.join(stage, 'INSTALL.txt'), 'Match every compatibility SHA256 in patch-manifest.json before installation.\nClose the game. Back up each listed original file outside the game/patch.\nCopy the www/ payload into the game root. Restore those backups to roll back.\nThis build has not been playtested. Keep saves separately.\n');
-    const packer = fileURLToPath(new URL('./pack_mv_patch.py', import.meta.url));
-    const result = spawnSync('python', ['-X', 'utf8', packer, stage], { encoding: 'utf8', windowsHide: true });
-    if (result.error) throw result.error;
-    if (result.status !== 0) throw new Error('Patch archive verification failed: ' + result.stderr);
-    fs.renameSync(stage, output);
-    return { output, changed_files: Object.keys(payload).length, archive: path.join(output, 'patch.zip'), readback: 'verified', playtest: 'not-run' };
-  } finally {
-    if (fs.existsSync(stage)) fs.rmSync(stage, { recursive: true });
-  }
+  const readback = catalog(new Map([...source.files, ...changed]), source.edition);
+  for (const row of readback.rows) if (translations[row.id] !== row.en) throw new Error('RPG Maker readback differs: ' + row.id);
+  assert.equal(readback.rows.length, source.rows.length, 'RPG Maker readback occurrence count changed');
+  const { prefix } = editions[source.edition];
+  return writePatch(output, {
+    adapter: 'rpg-maker-' + source.edition,
+    changed: new Map([...changed].filter(([file, bytes]) => !bytes.equals(source.files.get(file))).map(([file, bytes]) => [prefix + file, bytes])),
+    compatibility: Object.fromEntries(Object.entries(source.manifest.files).map(([file, digest]) => [prefix + file, digest])),
+    readback: 'exact-text-and-unchanged-surrounding-bytes',
+    instructions: `Match every compatibility SHA256 in patch-manifest.json before installation.\nClose the game. Back up each listed original file outside the game/patch.\nCopy the ${prefix || 'data/'} payload into the game root. Restore those backups to roll back.`
+  });
 }

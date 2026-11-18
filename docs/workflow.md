@@ -118,8 +118,8 @@ node scripts/workflow.mjs build projects/my-game
 ```
 
 `status` báo tiến độ, lô đầu tiên còn thiếu bản dịch và các lỗi cần xem. Với JSON
-phẳng và RPG Maker MV, `build` chạy QA, ghi `final.json` và dựng output trong một
-lượt. Với engine riêng, chạy `finalize` để QA và ghi final rồi chạy writer trong
+phẳng và các tuyến trong `extract-engine`, `build` chạy QA, dựng output rồi cập nhật
+`final.json` của project. Với writer riêng theo game, chạy `finalize` để QA và ghi final rồi chạy writer trong
 `ENGINE.md`. Dùng `check` khi chỉ cần chẩn đoán QA và `rebuild` khi cần dựng lại
 từ final đã chốt. QA trả mã lỗi khác 0 khi chưa hợp lệ. Gate kiểm tra coverage
 manifest, ID sai/lặp, JSON lỗi, giá trị không
@@ -168,8 +168,14 @@ kiểm tra bản đang chạy từ process record nếu có, và đọc phần l
 3. **Hoàn tất dự án:** Rà lần cuối, giữ gói phát hành, bản rollback và hồ sơ bàn giao.
 
 Giữ bản thử đã xác minh gần nhất, bản đã xác minh liền trước để rollback, bản đang
-thử và các bản cần giữ để tái hiện lỗi. Với writer riêng có nhiều lần thử, dùng
-`build/preview-r<N>/`. Ghi SHA-256 của các file đóng gói cần dọn vào `build-report.json`,
+thử và các bản cần giữ để tái hiện lỗi. Với adapter xuất ZIP qua CLI chung,
+`build` và `rebuild` tạo revision mới trong `build/preview-r<N>/` sau khi ghi, đọc
+lại và kiểm ZIP thành công. Dùng đường dẫn lệnh trả về. Thư mục có `patch.zip`,
+bản chụp `final.json` dùng để dựng và `build-report.json` ghi SHA-256 của cả hai.
+Một lần dựng lỗi giữ nguyên các revision trước đó. Bản chụp `final.json` nằm cạnh ZIP.
+
+Với writer riêng có nhiều lần thử, cũng dùng `build/preview-r<N>/`. Ghi SHA-256
+của các file đóng gói cần dọn vào `build-report.json`,
 ví dụ `{"artifacts":{"game/Preview.exe":"<SHA-256>","pilot.pck":"<SHA-256>"}}`.
 Khi xác minh xong, ghi cùng bảng `artifacts` trong `verification.json` cùng kết quả
 và giới hạn kiểm chứng. Dùng đường dẫn tương đối trong bản thử và dấu `/`.
@@ -193,9 +199,18 @@ Adapter flat JSON là đường kiểm chứng tham chiếu: lưu bytes trong or
 chặn duplicate key/UTF-8 lỗi, trích text, chứng minh identity rebuild giống byte,
 rồi xuất bảng mới vào build/strings.vi.json. Khi có bản dịch, whitespace định dạng JSON
 có thể đổi; tập key và mọi value được đối chiếu. Nó **không đọc JSON lồng nhau RPG Maker**.
-Với MV, dùng `extract-mv <project> <www-directory>` và `rebuild` tích hợp;
-[adapter MV](tools.md#rpg-maker-mv) giữ vị trí chuỗi, đọc ngược và đóng gói ZIP.
-MZ và các plugin ngoài danh sách hỗ trợ cần khảo sát riêng.
+Dùng `extract-engine <project> <engine> <source-directory>` với
+[định dạng đã hỗ trợ](../README.md#workflow-theo-engine). Với Ren’Py, Godot và Unity,
+`original/engine/` giữ tệp đã chọn, SHA-256 và dấu vân tay corpus. `status` và
+`check` rà corpus và bản dịch trực tiếp, không cần mở lại asset hay gọi UnityPy.
+`build` và `rebuild` xác minh lại byte nguồn, đọc lại các vị trí đã chọn sau
+khi ghi, rồi đóng gói ZIP. ID và metadata nguồn của các project này cố định.
+Khai báo các adapter tích hợp và quy tắc QA của chúng trong
+[`scripts/adapters.mjs`](../scripts/adapters.mjs). Dùng lại cùng quy tắc token
+ở bước kiểm bản dịch và bước ghi file.
+Nếu lệnh trích xuất bị ngắt và để lại `.engine-extract-lock` cùng dữ liệu dở,
+xác nhận tiến trình đã dừng rồi trích lại vào project mới. Giữ nguyên thư mục cũ
+để đối chiếu nguồn và log.
 
 Cho engine khác, viết reader/writer nhỏ cho đúng format được quan sát, theo ENGINE.md:
 

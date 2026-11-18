@@ -112,7 +112,10 @@ test('MV pipeline rebuilds text, quest and plugin fields; ZIP is changed-only an
   const zip = spawnSync('python', ['-c', 'import zipfile,sys,json; z=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; print(json.dumps(z.namelist()))', result.archive], { encoding: 'utf8' });
   assert.equal(zip.status, 0, zip.stderr);
   assert.deepEqual(JSON.parse(zip.stdout), ['INSTALL.txt', 'patch-manifest.json', ...Object.keys(manifest.files)].sort());
-  assert.throws(() => rebuild(f.work), /already exists/);
+  const rebuilt = rebuild(f.work);
+  assert.equal(path.basename(result.output), 'preview-r1');
+  assert.equal(path.basename(rebuilt.output), 'preview-r2');
+  assert.deepEqual(fs.readFileSync(rebuilt.archive), fs.readFileSync(result.archive));
 });
 
 test('MV identity delivery has no runtime payload, no original game or backups', t => {
@@ -179,7 +182,7 @@ test('MV corpus locations, source snapshots, live source and final edits are gua
   fs.writeFileSync(sourceFile, f.mapBytes);
   fs.appendFileSync(path.join(f.root, 'js/rpg_core.js'), '\n// updated');
   assert.throws(() => rebuild(f.work), /Live MV source hash/);
-  assert.equal(fs.existsSync(path.join(f.work, 'build/mv-patch')), false);
+  assert.deepEqual(fs.readdirSync(path.join(f.work, 'build')), []);
   fs.writeFileSync(path.join(f.root, 'js/rpg_core.js'), 'Utils.RPGMAKER_NAME = "MV";');
   const finalFile = path.join(f.work, 'final.json');
   const final = read(finalFile);
@@ -332,4 +335,46 @@ test('MV accepts source and project on separate Windows drives', t => {
   t.after(() => fs.rmSync(base, { recursive: true, force: true }));
   const work = initProject('cross-drive', 'en', base);
   assert.equal(extractMv(work, f.root).identity, 'byte-identical');
+});
+
+test('MZ extracts the native speaker label and rebuilds data at the game root', t => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'mz-test-'));
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  const work = initProject('mz-fixture', 'en', path.join(base, 'projects'));
+  const root = path.join(base, 'game');
+  fs.mkdirSync(path.join(root, 'js'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'data'));
+  fs.writeFileSync(path.join(root, 'js/rmmz_core.js'), 'Utils.RPGMAKER_NAME = "MZ";');
+  fs.writeFileSync(path.join(root, 'js/plugins.js'), 'var $plugins = [{"name":"Galv_QuestLog","status":true,"parameters":{}}];');
+  const mapFile = path.join(root, 'data/Map001.json');
+  const map = { events: [null, { id: 1, pages: [{ list: [
+    command(101, ['FaceActor', 0, 0, 2, 'Alex']),
+    command(401, ['Hello \\V[1]']),
+    command(102, [['Leave']]), command(402, [0, 'Leave']), command(404),
+    command(357, ['Example', 'title', 'Title', { text: 'Skip me' }]), command(0)
+  ] }] }] };
+  save(mapFile, map);
+  const cli = spawnSync(process.execPath, [path.join(ROOT, 'scripts/workflow.mjs'), 'extract-engine', work, 'mz', root], { encoding: 'utf8' });
+  assert.equal(cli.status, 0, cli.stderr);
+  const report = read(path.join(work, 'mz-report.json'));
+  assert.deepEqual(report.unsupported_plugins, ['Galv_QuestLog']);
+  assert.equal(report.excluded_commands[357], 1);
+  const rows = fs.readFileSync(path.join(work, 'corpus.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+  assert.deepEqual(rows.map(row => row.en), ['Alex', 'Hello \\V[1]', 'Leave']);
+  assert.equal(rows[1].speaker, 'Alex');
+  const edits = ['A Lịch', 'Chào \\V[1]', 'Rời đi'];
+  for (const { name, ids } of buildBatches(work)) {
+    fs.writeFileSync(path.join(work, `E/${name}.part01.jsonl`), ids.map(id => JSON.stringify({
+      id, vi: edits[rows.findIndex(row => row.id === id)]
+    })).join('\n') + '\n');
+  }
+  const { output, archive } = build(work).artifact;
+  assert.ok(fs.existsSync(archive));
+  assert.deepEqual(Object.keys(read(path.join(output, 'patch-manifest.json')).files), ['data/Map001.json']);
+  const rebuilt = read(path.join(output, 'data/Map001.json')).events[1].pages[0].list;
+  assert.deepEqual(rebuilt.slice(0, 4).map(cmd => cmd.parameters), [
+    ['FaceActor', 0, 0, 2, 'A Lịch'], ['Chào \\V[1]'], [['Rời đi']], [0, 'Rời đi']
+  ]);
+  assert.deepEqual(rebuilt[5], map.events[1].pages[0].list[5]);
+  assert.deepEqual(read(mapFile), map);
 });
