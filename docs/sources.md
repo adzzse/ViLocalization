@@ -32,6 +32,9 @@ lý bằng phiên bản file local, hash và license.
   sót phương án vừa hộp; module lõi được kiểm bằng bộ regression đi kèm. Bản local
   gộp các đoạn phân cách liền nhau để giữ khoảng trắng toàn chiều rộng giữa dòng.
 - Gate Node giữ token đúng hoa/thường, coverage, revision và cấu trúc trước rebuild.
+- Tuyến Unity nạp [UnityPy 1.25.4](https://pypi.org/project/UnityPy/1.25.4/) (MIT)
+  từ môi trường Python riêng. Repo giữ pin tại `scripts/engines/requirements-unity.txt`.
+  Các script Ren’Py, Godot và Unity trong repo triển khai theo định dạng đã đối chiếu và dùng fixture tổng hợp.
 
 ## Cập nhật
 

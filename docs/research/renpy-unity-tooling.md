@@ -1,8 +1,8 @@
 # Ren'Py và Unity: trích xuất, dịch offline, đưa lại vào game
 
-Kiểm tra nguồn ngày 2026-11-05. Đây là nghiên cứu và đề xuất cho ViLocalization,
-chưa phải adapter đã triển khai. Không cài/chạy tool trên game thật trong lượt này.
-Báo cáo này để tra cứu; không nạp toàn bộ vào context mỗi game.
+Nghiên cứu ngày 2026-11-05. Các tuyến đã triển khai sau đó được ghi ở
+[Ren’Py](../tools.md#renpy) và [Unity TextAsset](../tools.md#unity-textasset).
+Dùng báo cáo này để khảo sát các định dạng nằm ngoài phạm vi hai adapter.
 
 ## Quyết định đề xuất
 
@@ -94,7 +94,8 @@ Việc Unity game dùng một trong các dạng này phải được xác minh t
 ID corpus đề xuất cho asset: đường bundle + SerializedFile + path ID + field/key.
 Không dùng tên asset hoặc nguyên câu làm ID duy nhất. Chỉ chỉnh text, đọc ngược output
 và so field ngoài phạm vi; round trip của writer phải được chứng minh riêng.
-Đây là hợp đồng adapter đề xuất, chưa có writer Unity trong ViLocalization.
+Đây là hợp đồng đề xuất cho phạm vi Unity rộng hơn. Adapter hiện tại triển khai
+phần TextAsset JSON phẳng trong tệp `.assets`.
 
 ### Unity: writer đưa text đã dịch trở lại file game
 

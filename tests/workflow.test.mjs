@@ -444,6 +444,30 @@ test('prune lists only superseded payloads and preserves evidence and rollback w
   assert.deepEqual(read(path.join(old, 'pruned.json')), note);
 });
 
+test('prune uses a managed revision as rollback only after a passing playtest of its payload', async t => {
+  const f = previewFixture(t);
+  f.preview(1, false);
+  f.preview(2, true);
+  function managed(revision, verification) {
+    const dir = f.preview(revision, false);
+    const buildReport = path.join(dir, 'build-report.json');
+    const report = read(buildReport);
+    save(buildReport, { ...report, final_sha256: 'a'.repeat(64) });
+    save(path.join(dir, 'verification.json'), { artifacts: report.artifacts, ...verification });
+  }
+  const passed = { result: 'pass', scope: 'Menu, dialogue and rollback on a game copy' };
+  managed(3, passed);
+  managed(4, { ...passed, result: 'fail' });
+  managed(5, {});
+  managed(6, { result: 'pass', scope: '  ' });
+  managed(7, { ...passed, artifacts: { 'preview.zip': 'b'.repeat(64) } });
+
+  const plan = { mode: 'dry-run', retained_verified: ['preview-r3', 'preview-r2'], candidates: ['preview-r1'], bytes: 7 };
+  assert.deepEqual(await pruneBuilds(f.work), plan);
+  assert.deepEqual(await pruneBuilds(f.work, true), { ...plan, mode: 'apply' });
+  assert.equal(fs.existsSync(path.join(f.root, 'preview-r4/preview.zip')), true);
+});
+
 test('prune rejects drift and paths outside the preview before deleting payload', async t => {
   const f = previewFixture(t);
   const old = f.preview(1, false, true);

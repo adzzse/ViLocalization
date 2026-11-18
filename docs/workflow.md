@@ -14,7 +14,7 @@ corpus, E/, build/ và ghi chú sống trong project. Chỉ làm việc với fi
 | Duyệt spec | Gửi spec và bản đọc thoại nguồn nếu có | Người dùng duyệt phạm vi và hướng triển khai trước khi dịch thử |
 | Research | Đọc text game, tra nguồn, xác minh nhân vật/quan hệ | Hồ sơ và relationships.md ghi bằng chứng và điểm chưa rõ |
 | Cẩm nang | Xưng hô có hướng, giọng văn, glossary, tên riêng | STYLE_GUIDE.md được điền cho chính game này |
-| Pilot | Một cảnh liên tục và UI có biến/thẻ; dựng và thử trong game | Token đúng; font và layout chấp nhận được trước khi dịch rộng |
+| Pilot | Một cảnh liên tục và UI có biến/thẻ; [dựng, thử và hoàn tác trên bản sao](#pilot-và-xác-minh-revision) | Token đúng; font và layout chấp nhận được trước khi dịch rộng |
 | Dịch | Đọc theo cảnh, giữ câu nguồn, viết JSONL theo batch | Mỗi ID có bản dịch; chỗ chưa chắc nằm trong followups.md |
 | QA | Rà nghĩa theo cảnh, kiểm chữ và bố cục ở phần vừa đổi | Ghi phần đã rà và các trường hợp hiển thị đã thử |
 | Build | `build` hoặc `finalize` và writer riêng | QA cấu trúc đạt, đọc ngược khớp final, file ngoài phạm vi không đổi |
@@ -160,26 +160,52 @@ xác minh và đường dẫn bằng chứng. Khi tiếp tục, dùng `status` �
 kiểm tra bản đang chạy từ process record nếu có, và đọc phần liên quan của
 `ENGINE.md` cùng cẩm nang trước khi dịch hoặc dựng tiếp.
 
-## Dọn bản thử cũ
+## Pilot và xác minh revision
 
-1. **Vừa dựng xong:** Giữ bản mới để kiểm tra và giữ hai bản đã xác minh gần nhất.
-2. **Đã chốt mốc:** Sau khi bản mới qua QA, đã thử phần thay đổi và đã ghi kết quả
-   vào `PROGRESS.md`, chạy xem trước. Dọn theo đợt khi dung lượng đáng thu hồi.
-3. **Hoàn tất dự án:** Rà lần cuối, giữ gói phát hành, bản rollback và hồ sơ bàn giao.
-
-Giữ bản thử đã xác minh gần nhất, bản đã xác minh liền trước để rollback, bản đang
-thử và các bản cần giữ để tái hiện lỗi. Với adapter xuất ZIP qua CLI chung,
+Với adapter xuất ZIP qua CLI chung,
 `build` và `rebuild` tạo revision mới trong `build/preview-r<N>/` sau khi ghi, đọc
 lại và kiểm ZIP thành công. Dùng đường dẫn lệnh trả về. Thư mục có `patch.zip`,
 bản chụp `final.json` dùng để dựng và `build-report.json` ghi SHA-256 của cả hai.
-Một lần dựng lỗi giữ nguyên các revision trước đó. Bản chụp `final.json` nằm cạnh ZIP.
+Một lần dựng lỗi giữ nguyên các revision trước đó.
+
+1. Dùng một lát cắt nhỏ để thử trước khi dịch rộng. Lấy SHA-256 của đúng ZIP sẽ
+   cài và đối chiếu với `build-report.json`. Trên PowerShell có thể dùng
+   `Get-FileHash -Algorithm SHA256 -LiteralPath 'projects/my-game/build/preview-r1/patch.zip'`.
+2. Dùng bản sao game đúng phiên bản. Sao lưu file sẽ thay, cài gói và kiểm phần
+   đã đổi như thoại, biến/thẻ, font và độ vừa khung. Kiểm lưu/tải khi thay đổi
+   có thể ảnh hưởng đến save hoặc cách nạp locale. Thử khôi phục file từ backup
+   và mở lại bản sao.
+3. Ghi `verification.json` cạnh `build-report.json`. Dùng `pass` khi các phép
+   thử đã ghi đạt, hoặc `fail` khi phát hiện lỗi. Ghi phạm vi, phần chưa thử
+   và lỗi nếu có. Cập nhật `PROGRESS.md` bằng đường dẫn revision và bằng chứng.
+
+```json
+{
+  "result": "pass",
+  "scope": "Menu và cảnh mở đầu trên bản sao 1.0. Chữ và biến hiển thị đúng, hoàn tác thành công. Chưa thử save cũ.",
+  "artifacts": {
+    "patch.zip": "<SHA-256 của ZIP đã thử>"
+  }
+}
+```
+
+## Dọn bản thử cũ
+
+Giữ hai bản đã xác minh gần nhất để rollback, bản đang thử và bản cần tái hiện
+lỗi. Với revision ZIP của CLI chung, `prune-builds` chỉ tính một bản làm mốc
+rollback khi `verification.json` có `result: "pass"`, `scope` có nội dung và
+hash khớp báo cáo build. Build và đọc lại ZIP là bước kiểm riêng trước playtest.
 
 Với writer riêng có nhiều lần thử, cũng dùng `build/preview-r<N>/`. Ghi SHA-256
 của các file đóng gói cần dọn vào `build-report.json`,
 ví dụ `{"artifacts":{"game/Preview.exe":"<SHA-256>","pilot.pck":"<SHA-256>"}}`.
-Khi xác minh xong, ghi cùng bảng `artifacts` trong `verification.json` cùng kết quả
-và giới hạn kiểm chứng. Dùng đường dẫn tương đối trong bản thử và dấu `/`.
-Hỗ trợ payload `.exe`, `.pck`, `.zip`, `.7z`, `.asar` và báo cáo EXE/PCK của pilot cũ.
+Ghi hash của file đã thử, kết quả và phạm vi vào `verification.json`. Dùng đường
+dẫn tương đối trong bản thử và dấu `/`. Báo cáo cũ của writer riêng thiếu `result` vẫn được đối
+chiếu theo hash, gồm cả định dạng EXE/PCK cũ. Hỗ trợ dọn payload `.exe`, `.pck`,
+`.zip`, `.7z` và `.asar`.
+
+Sau khi ghi kết quả vào `PROGRESS.md`, chạy xem trước và dọn theo đợt khi dung
+lượng đáng thu hồi. Khi bàn giao, giữ gói phát hành, bản rollback và hồ sơ bàn giao.
 
 ```powershell
 node scripts/workflow.mjs prune-builds projects/my-game

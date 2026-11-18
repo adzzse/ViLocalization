@@ -40,7 +40,11 @@ function previewAt(root, name, revision) {
     return { file, sha256: hash.toLowerCase(), bytes: localStat(dir, file)?.size };
   });
   const verification = reportAt(dir, 'verification.json');
-  const verified = Boolean(verification && payload.every(({ file, sha256: hash, bytes }) => {
+  const result = verification?.result;
+  const passed = Object.hasOwn(report, 'final_sha256')
+    ? result === 'pass' && typeof verification.scope === 'string' && verification.scope.trim().length > 0
+    : result === undefined || result === 'pass';
+  const verified = Boolean(verification && passed && payload.every(({ file, sha256: hash, bytes }) => {
     const digest = report.artifacts ? verification.artifacts?.[file]
       : file === game ? verification.game_sha256 : verification.pck_sha256;
     return bytes !== undefined && typeof digest === 'string' && digest.toLowerCase() === hash;

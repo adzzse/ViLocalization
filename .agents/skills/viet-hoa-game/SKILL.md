@@ -20,9 +20,9 @@ chấp thuận rõ ràng, kể cả khi chạy cục bộ.
    khi bắt đầu game, mở rộng phạm vi hoặc đổi cách đưa tiếng Việt vào game.
    Khi tiếp tục, dùng project hiện có, đọc mốc trong `PROGRESS.md` và chạy `status`
    để vào đúng lô. Tra `ENGINE.md` khi cần đối chiếu nguồn hoặc lệnh writer.
-2. Trích xuất bằng adapter phù hợp. Giữ source bytes, hash và ID theo vị trí xuất hiện.
-   Chứng minh identity round trip trước khi dịch. Adapter flat JSON có sẵn chỉ xử lý
-   object UTF-8 với mọi value là string. Với định dạng khác, đọc mục adapter trong workflow.
+2. Trích xuất bằng `extract-engine` cho nhánh đã hỗ trợ, hoặc reader trong `ENGINE.md`.
+   Giữ source bytes, hash và ID theo vị trí xuất hiện. Chứng minh identity round trip trước khi dịch.
+   Adapter flat JSON chỉ xử lý object UTF-8 với mọi value là string.
    Chia lô theo cảnh và loại text. Khi reader riêng tìm thêm chữ đã xác minh,
    dùng `append-batch` theo workflow. Gửi spec mới hoặc cập nhật cùng
    `dialogue.source.txt` từ `export-dialogue` nếu có thoại. Ghi phần nguồn chưa xuất
@@ -48,8 +48,8 @@ chấp thuận rõ ràng, kể cả khi chạy cục bộ.
    Dịch tuần tự mặc định. Nếu được yêu cầu dùng subagent, giao file/lô riêng,
    chia sẻ cẩm nang; người phụ trách rà lại các câu ảnh hưởng quan hệ/cốt truyện.
 6. Rà ngôn ngữ theo cảnh và đối chiếu chỉ dẫn giữa nhiệm vụ, UI và thoại. Nếu có
-   phép thử renderer cho phần đổi, chạy trước khi đóng gói. Dùng `build` với
-   adapter tích hợp hoặc `finalize` rồi writer trong `ENGINE.md`. Lấy số đếm, ID
+   phép thử renderer cho phần đổi, chạy trước khi đóng gói. Dùng `build` cho
+   tuyến hỗ trợ hoặc `finalize` rồi writer trong `ENGINE.md`. Lấy số đếm, ID
    lỗi và log liên quan khi chẩn đoán. Xem [công cụ hỗ trợ](../../../docs/tools.md)
    khi cần fitting hoặc giải nén ASAR.
 7. Xuất patch vào build/ và đối chiếu phạm vi thay đổi. Thử font dấu Việt, tràn chữ,
