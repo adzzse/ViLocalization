@@ -371,9 +371,9 @@ def rebuild(work, output, zip_patch=False, *, translations=None):
             report["files"] = {"data/" + name: item for name, item in report["files"].items()}
             report["compatibility"] = {"data/" + name: digest for name, digest in manifest["source"].items()}
             (delivery / "INSTALL.txt").write_text(
-                "Match the compatibility SHA256 values against the loose Data files in a game copy.\n"
-                "Close the game and back up the affected files before applying the data/ payload.\n"
-                "Restore those backups to roll back. This build has not been playtested.\n", encoding="utf-8")
+                "Đối chiếu mã SHA-256 trong mục compatibility của patch-manifest.json với các tệp Data đã giải nén trong bản sao game.\n"
+                "Đóng game và sao lưu các tệp sẽ thay thế trước khi chép thư mục data/ của bản vá vào game.\n"
+                "Để gỡ bản vá, khôi phục các tệp đã sao lưu. Bản dựng này chưa được thử trong game.\n", encoding="utf-8")
         write_json(delivery / "patch-manifest.json", report)
         if zip_patch:
             from pack_patch import pack

@@ -65,10 +65,10 @@ const adapters = [
     },
     write: (work, _source, _result, output, final) => wolfCommand(['write-patch', work, output], final)
   }),
-  assetAdapter('renpy', renpy, 'Copy changed game/tl/vi/ files into a compatible game copy. Back up any existing locale files and check that the game can select vi. Restore replaced files or remove added locale files to roll back.',
+  assetAdapter('renpy', renpy, 'Sao lưu các tệp ngôn ngữ đang có rồi chép các tệp đã thay đổi trong game/tl/vi/ vào bản sao game đúng phiên bản. Kiểm tra xem game có chọn được tiếng Việt (vi) hay không. Để gỡ bản vá, khôi phục các tệp đã thay thế hoặc xóa các tệp ngôn ngữ mới thêm.',
     (row, value) => renpy.validate(row.en, value)),
-  assetAdapter('godot', godot, 'Match the source hashes in patch-manifest.json. Apply these resources to a source project copy and test or export it with the matching Godot version.', godot.validate),
-  assetAdapter('unity', unity, 'Match the source hashes in patch-manifest.json and back up the affected assets outside the game. Copy the payload into a game copy, preserving its relative paths. Restore the backups to roll back.')
+  assetAdapter('godot', godot, 'Đối chiếu mã hash của tệp nguồn với patch-manifest.json. Chép các tài nguyên vào bản sao project nguồn, rồi kiểm tra hoặc xuất bản dựng bằng đúng phiên bản Godot.', godot.validate),
+  assetAdapter('unity', unity, 'Đối chiếu mã hash của tệp nguồn với patch-manifest.json và sao lưu các asset sẽ thay thế ra ngoài thư mục game. Chép các tệp bản vá vào bản sao game, giữ đúng đường dẫn tương đối. Để gỡ bản vá, khôi phục các tệp đã sao lưu.')
 ];
 
 const byId = new Map(adapters.map(adapter => [adapter.id, adapter]));

@@ -77,7 +77,7 @@ export function writePatch(output, { adapter, changed, compatibility, readback, 
   }
   const manifest = { adapter, files: Object.fromEntries(entries), compatibility, readback, playtest: 'not-run' };
   fs.writeFileSync(path.join(output, 'patch-manifest.json'), JSON.stringify(manifest, null, 2) + '\n', { flag: 'wx' });
-  fs.writeFileSync(path.join(output, 'INSTALL.txt'), instructions + '\nThis build has not been playtested. Keep saves separately.\n', { flag: 'wx' });
+  fs.writeFileSync(path.join(output, 'INSTALL.txt'), instructions + '\nBản dựng này chưa được thử trong game. Hãy giữ riêng các tệp lưu trò chơi.\n', { flag: 'wx' });
   const packer = fileURLToPath(new URL('./pack_patch.py', import.meta.url));
   const result = spawnSync('python', ['-X', 'utf8', packer, output], { encoding: 'utf8', windowsHide: true });
   if (result.error) throw result.error;

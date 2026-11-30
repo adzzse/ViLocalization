@@ -362,6 +362,6 @@ export function rebuildMv(work, translations, output) {
     changed: new Map([...changed].filter(([file, bytes]) => !bytes.equals(source.files.get(file))).map(([file, bytes]) => [prefix + file, bytes])),
     compatibility: Object.fromEntries(Object.entries(source.manifest.files).map(([file, digest]) => [prefix + file, digest])),
     readback: 'exact-text-and-unchanged-surrounding-bytes',
-    instructions: `Match every compatibility SHA256 in patch-manifest.json before installation.\nClose the game. Back up each listed original file outside the game/patch.\nCopy the ${prefix || 'data/'} payload into the game root. Restore those backups to roll back.`
+    instructions: `Trước khi cài, đối chiếu tất cả mã SHA-256 trong mục compatibility của patch-manifest.json.\nĐóng game. Sao lưu từng tệp gốc được liệt kê ra ngoài thư mục game và thư mục bản vá.\nChép thư mục ${prefix || 'data/'} của bản vá vào thư mục gốc của game. Để gỡ bản vá, khôi phục các tệp đã sao lưu.`
   });
 }

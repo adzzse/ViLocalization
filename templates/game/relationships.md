@@ -1,8 +1,8 @@
-# Character relationships — \<game and version>
+# Quan hệ nhân vật — \<game và phiên bản>
 
-Scope — \<characters or story arcs reviewed>
+Phạm vi — \<các nhân vật hoặc tuyến truyện đã rà>
 
-| Character A | Character B | Relationship | A → B | B → A | Evidence or status |
+| Nhân vật A | Nhân vật B | Quan hệ | A → B | B → A | Bằng chứng hoặc trạng thái |
 | --- | --- | --- | --- | --- | --- |
 
-For each direction, record how the speaker refers to themself and addresses the other character. Cite a corpus ID or scene and note when in the story the relationship or forms of address change. Distinguish what the game confirms, translation conventions, inferences, and directions that remain unknown.
+Ghi tự xưng và cách gọi đối phương theo từng chiều. Dẫn ID corpus hoặc cảnh, ghi giai đoạn nếu quan hệ hoặc xưng hô thay đổi. Phân biệt điều game xác nhận, quy ước bản dịch, suy luận và chiều chưa rõ.
