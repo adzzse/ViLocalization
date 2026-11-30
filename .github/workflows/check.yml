@@ -12,13 +12,25 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: S0ra233/Game-translation-skill
+          ref: b44bcc51952eef1875f8b7afefe2df9189cf753b
+          path: tools/game-translation-skill
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: CensoredUsername/unrpyc
+          ref: 3ae8334ed71a05535927dcc559663d3aca51215b
+          path: tools/game-translation-skill/tools/renpy/vendor/unrpyc
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - run: python -m pip install -r scripts/engines/requirements-unity.txt
+      - run: python -m pip install -r scripts/engines/requirements-unity.txt unrpa==2.3.0
       - run: npm test
       - run: npm run demo
       - run: npm run test:tools

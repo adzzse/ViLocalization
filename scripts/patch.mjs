@@ -69,11 +69,12 @@ export function publishPatch(work, adapter, translations, write) {
 export function writePatch(output, { adapter, changed, compatibility, readback, instructions }) {
   fs.mkdirSync(output);
   const entries = [];
-  for (const [file, bytes] of changed) {
+  for (const [file, content] of changed) {
     const target = path.join(output, portablePath(file));
     fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.writeFileSync(target, bytes, { flag: 'wx' });
-    entries.push([file, { original_sha256: compatibility[file], sha256: sha256(bytes) }]);
+    if (typeof content === 'string') fs.copyFileSync(content, target, fs.constants.COPYFILE_EXCL);
+    else fs.writeFileSync(target, content, { flag: 'wx' });
+    entries.push([file, { original_sha256: compatibility[file], sha256: hashFile(target) }]);
   }
   const manifest = { adapter, files: Object.fromEntries(entries), compatibility, readback, playtest: 'not-run' };
   fs.writeFileSync(path.join(output, 'patch-manifest.json'), JSON.stringify(manifest, null, 2) + '\n', { flag: 'wx' });

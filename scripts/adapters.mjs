@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { extractEngineAssets, loadEngineManifest, rebuildEngineAssets } from './engine_assets.mjs';
 import * as flatJson from './engines/flat-json.mjs';
+import * as gameTranslation from './engines/game-translation.mjs';
 import * as godot from './engines/godot.mjs';
 import * as renpy from './engines/renpy.mjs';
 import * as unity from './engines/unity.mjs';
@@ -43,6 +44,16 @@ function rpgMaker(edition) {
   });
 }
 
+function upstreamAdapter(id) {
+  return patchAdapter(id, {
+    command: id,
+    extract: (work, root) => gameTranslation.extract(work, root, id),
+    load: gameTranslation.load,
+    reviewText: (row, value) => gameTranslation.reviewText(id, row, value),
+    write: (work, _source, _result, output, final) => gameTranslation.write(work, id, output, final),
+  });
+}
+
 function wolfCommand(args, input) {
   const script = fileURLToPath(new URL('./wolf_rpg.py', import.meta.url));
   const result = spawnSync('python', ['-X', 'utf8', script, ...args], { input, encoding: 'utf8', windowsHide: true,
@@ -68,7 +79,9 @@ const adapters = [
   assetAdapter('renpy', renpy, 'Sao lưu các tệp ngôn ngữ đang có rồi chép các tệp đã thay đổi trong game/tl/vi/ vào bản sao game đúng phiên bản. Kiểm tra xem game có chọn được tiếng Việt (vi) hay không. Để gỡ bản vá, khôi phục các tệp đã thay thế hoặc xóa các tệp ngôn ngữ mới thêm.',
     (row, value) => renpy.validate(row.en, value)),
   assetAdapter('godot', godot, 'Đối chiếu mã hash của tệp nguồn với patch-manifest.json. Chép các tài nguyên vào bản sao project nguồn, rồi kiểm tra hoặc xuất bản dựng bằng đúng phiên bản Godot.', godot.validate),
-  assetAdapter('unity', unity, 'Đối chiếu mã hash của tệp nguồn với patch-manifest.json và sao lưu các asset sẽ thay thế ra ngoài thư mục game. Chép các tệp bản vá vào bản sao game, giữ đúng đường dẫn tương đối. Để gỡ bản vá, khôi phục các tệp đã sao lưu.')
+  assetAdapter('unity', unity, 'Đối chiếu mã hash của tệp nguồn với patch-manifest.json và sao lưu các asset sẽ thay thế ra ngoài thư mục game. Chép các tệp bản vá vào bản sao game, giữ đúng đường dẫn tương đối. Để gỡ bản vá, khôi phục các tệp đã sao lưu.'),
+  upstreamAdapter('unity-game'),
+  upstreamAdapter('renpy-game')
 ];
 
 const byId = new Map(adapters.map(adapter => [adapter.id, adapter]));

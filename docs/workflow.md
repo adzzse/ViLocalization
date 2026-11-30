@@ -137,4 +137,6 @@ For other engines, write a small reader and writer for the observed format and d
 4. The writer reads `final.json`, replaces only the intended occurrences, writes to `build/`, reads the result back to compare with `final.json`, and compares non-text fields with the source. Preserve the engine's encoding, escapes, and codes.
 5. Add round-trip and QA fixtures for the format to `tests/`, then test the pilot batch in the game.
 
+The optional [game-root adapters](tools.md#install-the-optional-game-translation-backend) keep the upstream index and reports in `original/game-translation/`. They read back indexed source values during extraction and verify the original game inputs again before building. Keep the source game available at the recorded path.
+
 The [skill reference](../.agents/skills/viet-hoa-game/references/translation-workflow.md) covers source inventory, canary tests, dialogue review, fitting, in-game QA, and packaging. See the [tool guide](tools.md) for text fitting or ASAR extraction.

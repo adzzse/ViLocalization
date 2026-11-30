@@ -54,8 +54,10 @@ Sau `init`, trích xuất bằng `node scripts/workflow.mjs extract-engine <proj
 | `mv`, `mz` | Thư mục `www` của [RPG Maker MV](docs/tools.md#rpg-maker-mv) hoặc root chứa `data/`, `js/` của [RPG Maker MZ](docs/tools.md#rpg-maker-mz). |
 | `wolf-rpg` | [WOLF RPG](docs/tools.md#wolf-rpg-on-windows). Thư mục `Data` đã giải nén trên Windows. |
 | `renpy` | [Ren’Py](docs/tools.md#renpy). Template native trong `game/tl/vi/`. |
+| `renpy-game` | [Thư mục game Ren’Py](docs/tools.md#renpy-game-overlay). Đọc script rời hoặc archive được hỗ trợ và sinh overlay tiếng Việt. |
 | `godot` | [Godot 4](docs/tools.md#godot-4). Scene/resource text đã chọn trong bản sao project nguồn. |
 | `unity` | [Unity](docs/tools.md#unity-textasset). JSON phẳng UTF-8 trong TextAsset đã chọn của tệp `.assets`. |
+| `unity-game` | [Thư mục game Unity](docs/tools.md#unity-game-candidates-and-writeback). Chọn nhóm chữ từ tài nguyên hoặc literal trong mã được hỗ trợ. |
 
 Đối chiếu phạm vi và thử bản dựng trong engine trước khi dịch hàng loạt. Với định dạng khác, dùng [reader/writer riêng](docs/workflow.md#add-an-engine-adapter) và giữ chung corpus, batch, QA.
 

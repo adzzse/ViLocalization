@@ -7,7 +7,7 @@
   "type": "module",
   "engines": { "node": ">=22" },
   "scripts": {
-    "test": "node --test tests/workflow.test.mjs tests/source-integrity.test.mjs tests/rpg_maker_mv.test.mjs tests/engine_workflow.test.mjs tests/renpy_adapter.test.mjs tests/godot_adapter.test.mjs tests/unity_adapter.test.mjs",
+    "test": "node --test tests/workflow.test.mjs tests/source-integrity.test.mjs tests/rpg_maker_mv.test.mjs tests/engine_workflow.test.mjs tests/renpy_adapter.test.mjs tests/godot_adapter.test.mjs tests/unity_adapter.test.mjs tests/game_translation_bridge.test.mjs",
     "demo": "node scripts/demo.mjs",
     "check:sources": "node --test tests/source-integrity.test.mjs",
     "test:tools": "python -X utf8 -m unittest discover -s tests -p \"*_test.py\""

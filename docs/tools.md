@@ -134,7 +134,7 @@ Use a compatible Ren’Py version to create `vi` templates with `translate vi --
 node scripts/workflow.mjs extract-engine projects/my-renpy-1-0 renpy "D:/Staging/MyRenPy"
 ```
 
-Use `batch` and `build` as in the common workflow. The ZIP goes to `build/preview-r<N>/`. The source hash in the manifest refers to the staged templates. Try `compile`, select the `vi` locale, and check dialogue, menus, and fonts on a copy. This workflow covers templates with source dialogue comments and single-line `old/new` entries. RPA archives, scripts available only as `.rpyc`, style and Python blocks, and multiline literals require preparation using the [game-specific Ren’Py workflow](research/renpy-unity-tooling.md#default-renpy-workflow).
+Use `batch` and `build` as in the common workflow. The ZIP goes to `build/preview-r<N>/`. The source hash in the manifest refers to the staged templates. Try `compile`, select the `vi` locale, and check dialogue, menus, and fonts on a copy. This workflow covers templates with source dialogue comments and single-line `old/new` entries. For native IDs in loose or packaged scripts, see [Ren’Py game overlay](#renpy-game-overlay).
 
 ## Godot 4
 
@@ -172,7 +172,54 @@ node scripts/workflow.mjs inspect-unity "D:/Games/MyUnity/MyUnity_Data/resources
 node scripts/workflow.mjs extract-engine projects/my-unity-1-0 unity "D:/Staging/MyUnity"
 ```
 
-Keep `pathId` as a decimal string to preserve 64-bit precision. Run `batch` and `build`. The writer reads back the written file, compares the text, and checks the data outside the selected object. The ZIP goes to `build/preview-r<N>/`. Test asset loading and check UGUI and TMP fonts on a copy of the game. AssetBundle and Addressables content, StringTables, nested tables, and runtime content require readers and writers for their respective formats.
+Keep `pathId` as a decimal string to preserve 64-bit precision. Run `batch` and `build`. The writer reads back the written file, compares the text, and checks the data outside the selected object. The ZIP goes to `build/preview-r<N>/`. Test asset loading and check UGUI and TMP fonts on a copy of the game. For StringTables, other asset types, bundles, and supported code literals, see [Unity game candidates and writeback](#unity-game-candidates-and-writeback).
+
+## Install the optional Game Translation backend
+
+Set up the pinned checkout for `unity-game` and `renpy-game`. The following commands run from the ViLocalization root in PowerShell. Install `unrpa` and clone `unrpyc` when working with archived or compiled Ren’Py scripts.
+
+```powershell
+git clone https://github.com/S0ra233/Game-translation-skill.git tools/game-translation-skill
+git -C tools/game-translation-skill checkout --detach b44bcc51952eef1875f8b7afefe2df9189cf753b
+python -m venv tools/game-translation-skill/.venv
+$translatorPython = (Resolve-Path tools/game-translation-skill/.venv/Scripts/python.exe).Path
+& $translatorPython -m pip install -r scripts/engines/requirements-unity.txt
+& $translatorPython -m pip install unrpa==2.3.0
+git clone --branch v2.0.4 https://github.com/CensoredUsername/unrpyc.git tools/game-translation-skill/tools/renpy/vendor/unrpyc
+```
+
+On Linux, use `.venv/bin/python`. A different checkout can be selected with `VILOC_GAME_TRANSLATION_ROOT` and a different Python executable with `VILOC_GAME_TRANSLATION_PYTHON`. The default is the checkout’s `.venv` when present, then `VILOC_UNITY_PYTHON` or `python`. Keep the original game root available for source hash checks and temporary build staging. Allow enough free space in `build/` for a temporary game copy and the patch. The final revision keeps the patch files and ZIP.
+
+## Unity game candidates and writeback
+
+Initialize a fresh ViLocal project, then export Unity candidates using the pinned tool. Select actual display fields in `selected_groups`. Keep the report’s source hashes and group IDs.
+
+```powershell
+node scripts/workflow.mjs init my-unity ja
+& $translatorPython tools/game-translation-skill/run.py candidates "D:/Games/MyUnity" projects/my-unity/unity-candidates.json
+# Review and edit unity-candidates.json before extracting.
+node scripts/workflow.mjs extract-engine projects/my-unity unity-game "D:/Games/MyUnity"
+node scripts/workflow.mjs batch projects/my-unity
+```
+
+- `run.py locate <game> <text>` searches all parsed Unity candidates for an exact substring. `run.py fonts <game> <report> --characters <sample>` inventories font references and checks a TMP character sample.
+- Candidate coverage includes StreamingAssets tables, serialized TextAsset and StringTable assets, TMP, Fungus, and Utage. Stripped custom component types may need `TypeTreeGeneratorAPI`. The binary routes cover IL2CPP metadata v29 and Mono `ldstr` in supported assemblies. The latter requires the [Windows Mono helper](https://github.com/S0ra233/Game-translation-skill/tree/b44bcc51952eef1875f8b7afefe2df9189cf753b/tools/unity_mono).
+- For supported local Addressables bundles, build the [.NET 8 catalog helper](https://github.com/S0ra233/Game-translation-skill/tree/b44bcc51952eef1875f8b7afefe2df9189cf753b/tools/unity_addressables). The backend checks the catalog mapping and updates affected CRC, size, and catalog cache identifiers. Custom providers, remote bundles and unsupported catalogs require a game-specific route.
+- For font replacement, put an upstream [font plan](https://github.com/S0ra233/Game-translation-skill/blob/b44bcc51952eef1875f8b7afefe2df9189cf753b/tools/unity_fonts.md) in `projects/<slug>/unity-font-plan.json` before `build`. Review the source font, target assets, and Vietnamese glyphs, then test layout in the game.
+
+Translate in `E/` and use the common `check` and `build` commands. The writer validates the selected text and reads it back before exporting the changed runtime files and any font or catalog changes. Review the reports under `original/game-translation/index/` for unread or uncertain sources.
+
+## Ren’Py game overlay
+
+Use the game root that contains `game/`. `renpy-game` reads loose `.rpy` with native IDs, compatible `.rpyc`, and compiled script members in supported `.rpa` archives. If a loose source lacks native IDs, set `VILOC_RENPY_SDK` to the matching SDK launcher before extraction to request native template generation. That route runs Ren’Py initialization on a temporary game copy.
+
+```powershell
+node scripts/workflow.mjs init my-renpy en
+node scripts/workflow.mjs extract-engine projects/my-renpy renpy-game "D:/Games/MyRenPy"
+node scripts/workflow.mjs batch projects/my-renpy
+```
+
+After translation, `build` creates `game/tl/vi/game_translation.rpy` in the patch. Verify that the game can activate `vi` on a copy, for example with an existing language selector or a canary calling `renpy.change_language("vi")`. A game with an existing `vi` locale needs the staged [Ren’Py template route](#renpy). Check `original/game-translation/index/extraction_report.json` for unparsed resources and dialogue without IDs. Games that force archived scripts or use custom load rules need a route that the launcher can load.
 
 ## Verification and updates
 

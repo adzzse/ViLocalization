@@ -21,6 +21,10 @@ Retain copyright notices and full license texts when distributing third-party co
 - The Node.js checks enforce case-sensitive tokens, coverage, revisions, and structure before rebuild.
 - The Unity workflow loads UnityPy 1.25.4 (MIT) from a separate Python environment. The repository pins the version in `scripts/engines/requirements-unity.txt`. The repository's Ren’Py, Godot, and Unity scripts implement verified formats and use synthetic fixtures. See [UnityPy 1.25.4](https://pypi.org/project/UnityPy/1.25.4/).
 
+## Optional Unity and Ren’Py backend
+
+`unity-game` and `renpy-game` call [S0ra233/Game-translation-skill](https://github.com/S0ra233/Game-translation-skill/tree/b44bcc51952eef1875f8b7afefe2df9189cf753b) at `b44bcc51952eef1875f8b7afefe2df9189cf753b` ([MIT](https://github.com/S0ra233/Game-translation-skill/blob/b44bcc51952eef1875f8b7afefe2df9189cf753b/LICENSE)). The checkout is installed separately under `tools/`. The bridge checks the revision and tracked files before loading it. The optional Python and .NET tools have their own licenses and setup instructions. See [setup](tools.md#install-the-optional-game-translation-backend).
+
 ## Updates
 
 Preserve local changes, review the diff, dependencies, and licenses, and update the SHA-256 hashes for changed files in the manifest. `upstream_sha256` is the hash of the version originally imported. `modified: false` requires the file to still match that hash. Preserve vendor file bytes across checkouts for consistent results on Windows and Linux.

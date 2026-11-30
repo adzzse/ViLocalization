@@ -55,8 +55,10 @@ After `init`, extract text with `node scripts/workflow.mjs extract-engine <proje
 | `mv`, `mz` | The `www` directory for [RPG Maker MV](docs/tools.md#rpg-maker-mv), or the root containing `data/` and `js/` for [RPG Maker MZ](docs/tools.md#rpg-maker-mz). |
 | `wolf-rpg` | The extracted `Data` directory for [WOLF RPG](docs/tools.md#wolf-rpg-on-windows) on Windows. |
 | `renpy` | Native [Ren’Py](docs/tools.md#renpy) translation templates in `game/tl/vi/`. |
+| `renpy-game` | [Ren’Py game root](docs/tools.md#renpy-game-overlay) with loose scripts or supported archives. Generates a native Vietnamese overlay. |
 | `godot` | Selected text-format scenes and resources from a copy of the [Godot 4](docs/tools.md#godot-4) source project. |
 | `unity` | Flat UTF-8 JSON in selected TextAssets within [Unity](docs/tools.md#unity-textasset) `.assets` files. |
+| `unity-game` | [Unity game root](docs/tools.md#unity-game-candidates-and-writeback) with reviewed candidates from resources or supported code literals. |
 
 Check the extraction scope and test a build in the engine before translating at scale. For other formats, use a [custom reader and writer](docs/workflow.md#add-an-engine-adapter) with the same corpus, batches, and QA.
 
