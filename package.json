@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Context-aware game localization into Vietnamese with QA and round-trip verification",
+  "license": "MIT",
   "type": "module",
   "engines": { "node": ">=22" },
   "scripts": {

@@ -81,3 +81,7 @@ The skill also covers source inventory and coverage, canary tests, scene-by-scen
 - The recipient needs the matching game version and should update paths for their machine. Open the repository and give `$viet-hoa-game` the path to the project to resume.
 - Git ignores `tools/`. Share any additional tools the game needs separately, along with their instructions and licenses. Include `.agents/`, `vendor/`, and their licenses when sharing the repository.
 - Keep personal configurations and API keys private. Review the output in `build/` and back up the game files before installing the Vietnamese patch.
+
+## License
+
+ViLocalization's own code and documentation are available under the [MIT License](LICENSE). The bundled tools have their own [licenses and notices](docs/sources.md).

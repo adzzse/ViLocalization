@@ -80,3 +80,7 @@ Skill hiện tại dùng thêm census/coverage, canary, rà thoại theo cảnh,
 - Người nhận cần đúng phiên bản game và cập nhật đường dẫn theo máy mình. Mở repo, chỉ rõ thư mục project cần tiếp tục và yêu cầu dùng `$viet-hoa-game`.
 - `tools/` bị Git bỏ qua; bàn giao riêng công cụ bổ sung cần cho game nếu có, kèm hướng dẫn và license tương ứng. Giữ `.agents/`, `vendor/` và các license đi kèm khi chia sẻ repo.
 - Không gửi cấu hình cá nhân hay API key. Kiểm tra kết quả trong `build/` và backup file game trước khi cài bản Việt hóa.
+
+## Giấy phép
+
+Mã nguồn và tài liệu của ViLocalization dùng [giấy phép MIT](LICENSE). Các công cụ đi kèm có [giấy phép và thông báo bản quyền riêng](docs/sources.md).
