@@ -1,37 +1,37 @@
-# Ren'Py và Unity: trích xuất, dịch offline, đưa lại vào game
+# Ren'Py and Unity offline extraction, translation, and repackaging
 
-Nghiên cứu ngày 2026-11-05. Các tuyến đã triển khai sau đó được ghi ở [Ren’Py](../tools.md#renpy) và [Unity TextAsset](../tools.md#unity-textasset). Dùng báo cáo này để khảo sát các định dạng nằm ngoài phạm vi hai adapter.
+Research conducted on 2026-11-05. The workflows implemented afterward are documented in [Ren’Py](../tools.md#renpy) and [Unity TextAsset](../tools.md#unity-textasset). Use this report to investigate formats outside the scope of those two adapters.
 
-## Quyết định đề xuất
+## Proposed approach
 
-Phạm vi đã chốt: **file game -> trích xuất corpus -> agent dịch offline -> QA -> rebuild file dịch/asset -> xuất patch -> backup và áp lại game theo yêu cầu**. Bản dịch được tạo trước khi chơi. Không đưa capture lúc chơi, hook thay chữ hoặc dịch qua API trong game vào tuyến xử lý này. Chạy game chỉ để kiểm chứng bản vá.
+The agreed workflow is **game files -> extract the corpus -> agent translates offline -> QA -> rebuild translation files or assets -> export the patch -> back up and apply to the game on request**. Translations are prepared before play. Runtime capture, text replacement hooks, and in-game API translation are outside this workflow. Launch the game only to verify the patch.
 
-Tập trung Ren'Py trước, Unity theo cách lưu text thực tế. Giữ corpus/E/ và QA chung. Với Ren'Py, ưu tiên file dịch native đã tạo sẵn; với Unity, đọc/ghi bảng text rời hoặc asset chứa text. Mỗi game chỉ chọn một đường chính và một fallback có lý do. Các engine khác giữ ở mức khảo sát khi người dùng yêu cầu.
+Start with Ren'Py, then handle Unity according to how the game actually stores text. Share the corpus, `E/`, and QA workflow across engines. For Ren'Py, prioritize existing native translation files. For Unity, read and write standalone text tables or assets that contain text. Choose one primary workflow and one justified fallback per game. Investigate other engines on request.
 
-"Nhẹ" cần xét riêng dependency, dung lượng và lượng output agent phải đọc. Tool không có GUI vẫn có thể có nhiều dependency; chỉ tải thành phần cần cho file đích.
+Assess how lightweight a tool is in terms of dependencies, disk footprint, and the volume of output the agent must read. A command-line tool can still have many dependencies. Download only the components needed for the target files.
 
-## Bộ tool và điều kiện dùng
+## Tools and when to use them
 
-| Tool | Khi dùng | Chi phí, giới hạn và nguồn |
+| Tool | When to use it | Cost, limitations, and sources |
 | --- | --- | --- |
-| Ren'Py runtime/CLI tương thích | Có source hoặc template dịch | Ưu tiên runner đã có; CLI phụ thuộc version. Dùng hệ `game/tl/<language>/`. [Translation](https://www.renpy.org/doc/html/translation.html), [CLI](https://www.renpy.org/doc/html/cli.html#translation-and-localization). |
-| rpatool | Có `.rpa/.rpi`, cần liệt kê/lấy script | Bản source tác giả đã kiểm dùng Python stdlib trên Python >=3.8; WTFPL. GitHub đã archive và chuyển sang Codeberg; cần chốt bản/hash trước khi dùng. [GitHub của tác giả](https://github.com/shizmob/rpatool), [source](https://raw.githubusercontent.com/Shizmob/rpatool/master/rpatool), [nguồn mới](https://codeberg.org/shiz/rpatool). |
-| unrpyc v2 | Chỉ còn `.rpyc/.rpymc` cần đọc | Python >=3.9, cần cả module đi kèm. MIT, phần codegen BSD-3-Clause. CLI và injector có phạm vi hỗ trợ khác nhau; không lấy injector làm mặc định. [README/license](https://github.com/CensoredUsername/unrpyc). |
-| UnityPy | TextAsset hoặc field/table trong asset cần extract/edit | MIT; có nhiều dependency nén, ảnh và audio, không phải stdlib-only. Dùng môi trường riêng, chốt version; chỉ đọc object cần thiết. [Khả năng đọc/ghi](https://github.com/K0lb3/UnityPy), [dependencies](https://github.com/K0lb3/UnityPy/blob/master/pyproject.toml). |
-| UnityDataTool | Khảo sát bundle/object có TypeTree, cần output có bộ lọc | CLI chính thức, bản release self-contained không cần Editor/.NET cài riêng; chỉ là đường khảo sát, không thay writer bản dịch. Unity Companion License. [README](https://github.com/Unity-Technologies/UnityDataTools), [license](https://github.com/Unity-Technologies/UnityDataTools/blob/main/LICENSE.md). |
+| Compatible Ren'Py runtime or CLI | Source scripts or translation templates are available | Prefer the existing runner. The CLI depends on the version and uses the `game/tl/<language>/` structure. [Translation](https://www.renpy.org/doc/html/translation.html), [CLI](https://www.renpy.org/doc/html/cli.html#translation-and-localization). |
+| rpatool | List or extract scripts from `.rpa/.rpi` archives | The author's source snapshot inspected uses the Python standard library on Python >=3.8 and is licensed under the WTFPL. The GitHub repository was archived and moved to Codeberg. Pin the version and hash before use. [Author's GitHub repository](https://github.com/shizmob/rpatool), [source](https://raw.githubusercontent.com/Shizmob/rpatool/master/rpatool), [new repository](https://codeberg.org/shiz/rpatool). |
+| unrpyc v2 | Only compiled `.rpyc/.rpymc` scripts are available | Requires Python >=3.9 and the accompanying module. MIT, with codegen under BSD-3-Clause. The CLI and injector support different cases. Use the injector only where appropriate. [README and license](https://github.com/CensoredUsername/unrpyc). |
+| UnityPy | Extract or edit a TextAsset or a field or table in an asset | MIT. Requires additional compression, image, and audio dependencies. Use an isolated environment, pin the version, and read only the required objects. [Read and write support](https://github.com/K0lb3/UnityPy), [dependencies](https://github.com/K0lb3/UnityPy/blob/master/pyproject.toml). |
+| UnityDataTool | Inspect bundles or objects that have a TypeTree and require filtered output | Official CLI with a self-contained release that requires neither the Editor nor a separate .NET installation. Use it for inspection and keep translation writes in the writer. Unity Companion License. [README](https://github.com/Unity-Technologies/UnityDataTools), [license](https://github.com/Unity-Technologies/UnityDataTools/blob/main/LICENSE.md). |
 
-Metadata release đã kiểm: [UnityDataTool v2.4.0](https://github.com/Unity-Technologies/UnityDataTools/releases/tag/v2.4.0) có ZIP Windows x64 34.911.042 byte. Đây là kích thước archive, không phải tổng cài đặt/RAM. Chưa đo dung lượng môi trường UnityPy sau cài.
+The Windows x64 ZIP for [UnityDataTool v2.4.0](https://github.com/Unity-Technologies/UnityDataTools/releases/tag/v2.4.0) was listed at 34,911,042 bytes. This figure measures the archive alone. The installed UnityPy environment was not measured.
 
-Chỉ dự phòng: [unrpa](https://github.com/Lattyware/unrpa) khi RPA không đọc được bằng extractor đã chọn; Python >=3.7, GPLv3+, không thay decompiler. [UABEA](https://github.com/nesrak1/UABEA) / [UABEANext](https://github.com/nesrak1/UABEANext) là hướng kiểm tra asset thủ công; nhánh Next vẫn được tác giả mô tả đang hoàn thiện. Không đưa cả GUI, SDK hoặc môi trường build tool vào mọi project dịch.
+Reserve [unrpa](https://github.com/Lattyware/unrpa) for RPA files that the selected extractor cannot read. It requires Python >=3.7, is licensed under GPLv3+, and handles archive extraction. Script decompilation still requires a decompiler. [UABEA](https://github.com/nesrak1/UABEA) and [UABEANext](https://github.com/nesrak1/UABEANext) are options for manual asset inspection. The author still described the Next branch as a work in progress. Include GUI, SDK, or tool build environments only where a translation project needs them.
 
-## Ren'Py: tuyến mặc định
+## Default Ren'Py workflow
 
-1. Probe tên file/count: runtime/version, `tl/`, `.rpy/.rpym`, `.rpyc/.rpymc`, `.rpa` và font.
-2. Đã có template thì tái sử dụng. Có source rời thì dùng native generation. Có archive thì list index trước, lấy script; chỉ decompile script thiếu source.
-3. Tạo corpus giữ native translation ID, speaker, vị trí và token; agent dịch vào E/, QA rồi writer xuất file dịch đã hoàn thành vào `tl/vietnamese/` ở staging/build. Đây là dữ liệu dịch native mà game nạp, không phải dịch câu mới lúc chơi. Giữ script nguồn và identifier.
-4. Đóng gói patch file dịch/font/cấu hình ngôn ngữ cần thiết; không mặc định repack toàn bộ archive. Kiểm một cảnh + UI có biến/markup, font và save/load trước bulk.
+1. Survey filenames and counts for the runtime and version, `tl/`, `.rpy/.rpym`, `.rpyc/.rpymc`, `.rpa`, and fonts.
+2. Reuse existing templates. Use native generation when loose source scripts are available. For archives, list the index before extracting scripts. Decompile only scripts whose source is missing.
+3. Create a corpus that preserves native translation IDs, speakers, locations, and tokens. The agent writes translations to `E/`. After QA, the writer exports finished translation files to `tl/vietnamese/` in staging or build. The game loads those prepared native translations during play. Preserve source scripts and identifiers.
+4. Package the required translation files, fonts, and language configuration. Repack an entire archive only when needed. Before bulk translation, check one scene and UI with variables and markup, along with fonts and save/load.
 
-Các lệnh dưới là mẫu từ tài liệu/source, chưa chạy; xác nhận `--help` đúng version:
+These sample commands came from the documentation and source and were not executed. Check `--help` in the version you plan to use.
 
 ```text
 python rpatool -l archive.rpa
@@ -41,36 +41,40 @@ python unrpyc.py staging/scripts/script.rpyc
 <renpy-runner> <staging-project> dialogue None --strings
 ```
 
-`<renpy-runner>` là runner tương thích, không phải executable được cài bởi repo này. `translate` tạo/cập nhật template; `dialogue` chỉ xuất bảng. Đối chiếu [CLI](https://www.renpy.org/doc/html/cli.html#translation-and-localization) và [dialogue.py](https://github.com/renpy/renpy/blob/master/renpy/translation/dialogue.py). Không dùng export đã bỏ markup làm dữ liệu QA.
+`<renpy-runner>` refers to a compatible runner supplied separately from this repository. `translate` creates or updates templates. `dialogue` only exports a table. Use exports that retain markup as QA data. [CLI](https://www.renpy.org/doc/html/cli.html#translation-and-localization), [dialogue.py](https://github.com/renpy/renpy/blob/master/renpy/translation/dialogue.py).
 
-Không coi native command thành census hoàn chỉnh khi game chỉ có compiled/archive: source hiện tại của [generation.py](https://github.com/renpy/renpy/blob/master/renpy/translation/generation.py) bỏ entry trong archive và chọn source rời. Đối chiếu count sau extract/decompile. Giữ các ID hội thoại; string lookup theo text có giới hạn phân biệt ngữ cảnh. Native translation hỗ trợ style/font riêng theo ngôn ngữ. Không dùng `RENPY_UPDATE_STRINGS` làm extractor của pipeline này vì nó thu chuỗi qua lượt chơi. [Translation docs](https://www.renpy.org/doc/html/translation.html).
+For games with only compiled scripts or archives, verify completeness by comparing counts after extraction or decompilation. The reviewed `generation.py` selects loose sources and skips archive entries. Preserve dialogue IDs because string lookup by text has limited ability to distinguish contexts. Native translation supports language-specific styles and fonts. Keep `RENPY_UPDATE_STRINGS` outside this pipeline because it collects strings during gameplay. [generation.py](https://github.com/renpy/renpy/blob/master/renpy/translation/generation.py), [Translation docs](https://www.renpy.org/doc/html/translation.html).
 
-## Unity: chọn theo dữ liệu, không chỉ theo nhãn engine
+## Unity workflow by data format
 
-| Dữ liệu quan sát được | Đường đi đề xuất |
+| Observed data | Proposed workflow |
 | --- | --- |
-| JSON/CSV/TSV/XML hoặc scenario rời | Reader/writer đúng schema. Dùng stdlib trước, xuất file đã dịch vào vị trí loader của game đọc. |
-| TextAsset chứa text | UnityPy extract/edit đúng object; parser riêng cho payload. TextAsset cũng có thể là binary, không coi mọi m_Script là văn bản. |
-| Unity Localization StringTable | Giữ table/entry ID, locale và Smart String; xác định schema/loader thực tế trước khi ghi. |
-| MonoBehaviour có field chữ | Chỉ đọc/ghi field đã xác định. Thiếu TypeTree là giới hạn cần xử lý riêng. |
-| Text chưa tìm thấy trong file, được tạo/tải lúc chạy | Ghi rõ khoảng trống; điều tra nguồn dữ liệu/loader đúng phần đó. Không tự đổi sang hook dịch lúc chơi hoặc tuyên bố đã extract hết. |
+| Standalone JSON/CSV/TSV/XML or scenario files | Use a reader and writer for the schema. Start with the standard library and export the translated files to the location the game's loader reads. |
+| TextAsset containing text | Use UnityPy to extract and edit the specific object, with a parser for the payload. A TextAsset can also contain binary data, so verify each `m_Script` before treating it as text. |
+| Unity Localization StringTable | Preserve table and entry IDs, locales, and Smart Strings. Identify the actual schema and loader before writing. |
+| MonoBehaviour with text fields | Read and write only the identified fields. A missing TypeTree requires separate handling. |
+| Text absent from inspected files and generated or loaded at runtime | Record the gap and investigate its specific data source or loader. Keep the workflow offline and leave extraction coverage open until verified. |
 
-UnityPy có đường đọc/ghi TextAsset và TypeTree; không tự chọn field có nghĩa cho người chơi. [README](https://github.com/K0lb3/UnityPy). Unity Localization có entry/table và chuỗi định dạng riêng: [String Tables](https://docs.unity3d.com/Packages/com.unity.localization@1.5/manual/StringTables.html), [Smart Strings](https://docs.unity3d.com/Packages/com.unity.localization@1.5/manual/Smart/SmartStrings.html). Việc Unity game dùng một trong các dạng này phải được xác minh trên game đó.
+UnityPy can read and write TextAsset and TypeTree data. Identifying which fields carry player-facing text requires separate inspection. [README](https://github.com/K0lb3/UnityPy).
 
-ID corpus đề xuất cho asset: đường bundle + SerializedFile + path ID + field/key. Không dùng tên asset hoặc nguyên câu làm ID duy nhất. Chỉ chỉnh text, đọc ngược output và so field ngoài phạm vi; round trip của writer phải được chứng minh riêng. Đây là hợp đồng đề xuất cho phạm vi Unity rộng hơn. Adapter hiện tại triển khai phần TextAsset JSON phẳng trong tệp `.assets`.
+Unity Localization has table and entry identities and its own string formatting. Verify on the target game whether it uses these formats. [String Tables](https://docs.unity3d.com/Packages/com.unity.localization@1.5/manual/StringTables.html), [Smart Strings](https://docs.unity3d.com/Packages/com.unity.localization@1.5/manual/Smart/SmartStrings.html).
 
-### Unity: writer đưa text đã dịch trở lại file game
+For asset corpus IDs, the proposed key combines the bundle path, SerializedFile, path ID, and field or key. Asset names or source sentences alone cannot serve as unique IDs. Change only the text, read the output back, and compare fields outside the translation scope. Verify each writer's round trip separately. This proposal covers a broader range of Unity data. The current adapter handles TextAssets with flat JSON payloads in `.assets` files.
 
-1. Lập mapping file/container, SerializedFile, path ID, field/key và source hash. Chỉ parse payload hoặc object đã xác định; metadata/inventory đầy đủ để trên disk.
-2. Reader tạo corpus theo vị trí; agent dịch E/ theo cảnh/nhóm UI, giữ token và ID.
-3. Writer đọc final đã qua QA, thay đúng field, lưu `.assets`/AssetBundle hoặc bảng text mới trong build/. Với container nén/catalog/reference, giữ hoặc cập nhật metadata đúng cơ chế loader đã quan sát; không chỉ đổi extension của file export.
-4. Mở lại output bằng reader, so toàn bộ bản dịch và field ngoài phạm vi. Sau đó xuất patch file đã đổi, backup và áp vào game trong phạm vi được yêu cầu.
+### Writing translations back to Unity game files
 
-UnityPy cung cấp thao tác sửa object và save file/container; parser payload, mapping, format nén và hợp đồng writer vẫn phải được xác định theo game. [Ví dụ đọc/sửa/lưu](https://github.com/K0lb3/UnityPy#usage). Nhận diện Mono/IL2CPP hỗ trợ khảo sát, không thay thế việc xác định format asset. Không thêm BepInEx/XUnity vào tuyến này. Font UGUI/TMP vẫn cần kiểm trong bản vá; không giả định đổi một file TTF là đủ cho mọi renderer.
+1. Map the file or container, SerializedFile, path ID, field or key, and source hash. Parse only the identified payload or object. Store the full metadata and inventory on disk.
+2. The reader creates a corpus keyed by location. The agent translates into `E/` by scene or UI group and preserves tokens and IDs.
+3. The writer loads the QA-approved final data, replaces the identified fields, and saves a new `.assets` file, AssetBundle, or text table in `build/`. For compressed containers, catalogs, and references, preserve or update metadata to match the observed loader behavior. Changing an export's filename extension alone cannot produce a suitable replacement.
+4. Reopen the output with the reader and compare all translations and fields outside scope. Export a patch with the changed files, then back up and apply it to the game within the requested scope.
 
-### UnityDataTool: khảo sát có bộ lọc, không dump hàng loạt
+UnityPy can edit objects and save files or containers. Determine the payload parser, mapping, compression format, and writer requirements for each game. [Read, edit, and save examples](https://github.com/K0lb3/UnityPy#usage).
 
-Ví dụ được kiểm trong tài liệu tag v2.4.0, chưa chạy:
+Identifying Mono or IL2CPP can inform the investigation. Verify the asset format separately. Keep BepInEx and XUnity outside this workflow. Verify UGUI and TMP fonts in the patch because replacing one TTF file may be insufficient for some renderers.
+
+### Filtered inspection with UnityDataTool
+
+These examples were checked against the v2.4.0 documentation and were not executed.
 
 ```text
 UnityDataTool serialized-file metadata candidate.assets
@@ -78,36 +82,36 @@ UnityDataTool dump candidate.bundle -t TextAsset -o staging/text-dump
 UnityDataTool dump candidate.bundle -e <serialized-file> -i <object-id> -o staging/one-object
 ```
 
-`-e` chọn file trong archive; `-i` là object ID cục bộ, không phải row ID database. `dump` cần TypeTree; nhiều Player build thiếu nó. Database rỗng hoặc command kết thúc không chứng minh game không có text. Không yêu cầu người dùng rebuild game thương mại để bật TypeTree. [dump v2.4.0](https://github.com/Unity-Technologies/UnityDataTools/blob/v2.4.0/Documentation/command-dump.md), [agent guide](https://github.com/Unity-Technologies/UnityDataTools/blob/v2.4.0/Documentation/agent-guide.md). Chỉ tạo SQLite index khi một nhóm file khó khảo sát đáng để tái sử dụng; bảng text rời không cần bước này. Không bật xuất mảng binary/texture lớn để tìm hội thoại.
+`-e` selects the file within the archive. `-i` takes the local object ID. Keep database row IDs separate. `dump` requires a TypeTree, which many Player builds lack. An empty database or a completed command leaves the presence of game text unresolved. Avoid asking users to rebuild commercial games to enable TypeTree. Create a SQLite index only when a group of files is hard enough to inspect that the index will be useful again. Standalone text tables can be read directly. Leave large binary arrays and textures out of dialogue searches. [dump v2.4.0](https://github.com/Unity-Technologies/UnityDataTools/blob/v2.4.0/Documentation/command-dump.md), [agent guide](https://github.com/Unity-Technologies/UnityDataTools/blob/v2.4.0/Documentation/agent-guide.md).
 
-## Cách làm đáng học từ project khác
+## Practices to borrow from other projects
 
-| Project | Hành vi đã xác minh | Áp dụng vào ViLocalization |
+| Project | Verified behavior | Application to ViLocalization |
 | --- | --- | --- |
-| [UnRen](https://github.com/huchukato/UnRen) | Ghép extractor, decompiler và thao tác bổ sung thành từng bước | Tái sử dụng công cụ nhỏ theo loại file; không lấy cả menu, developer mode hay xử lý media làm mặc định. Wrapper được kiểm dành cho Bash/macOS/Linux, không phải dependency Windows cần thiết. |
-| [UnityPy](https://github.com/K0lb3/UnityPy) | Đọc object, sửa dữ liệu và save lại file/container | Tạo reader/writer mỏng đúng format, giữ identity và vị trí để đưa bản dịch offline trở lại asset. |
-| [UnityDataTools agent guide](https://github.com/Unity-Technologies/UnityDataTools/blob/v2.4.0/Documentation/agent-guide.md) | Index trên disk, query view rồi đi vào object cụ thể | Lưu dữ liệu lớn ra file/database, chỉ đưa kết quả liên quan vào context. Dùng Python sqlite3 có sẵn khi cần query. |
+| [UnRen](https://github.com/huchukato/UnRen) | Combines an extractor, decompiler, and supplemental operations into separate steps | Reuse small tools by file type. Leave the full menu, developer mode, and media processing out of the default workflow. The reviewed Bash wrapper targets macOS and Linux and can be omitted on Windows. |
+| [UnityPy](https://github.com/K0lb3/UnityPy) | Reads objects, edits their data, and saves the file or container | Create a small reader and writer for the specific format. Preserve object identity and location so offline translations can go back into the asset. |
+| [UnityDataTools agent guide](https://github.com/Unity-Technologies/UnityDataTools/blob/v2.4.0/Documentation/agent-guide.md) | Writes an index to disk, queries views, and inspects specific objects | Store bulky data in files or a database and pass only relevant results into the agent's context. Use Python's built-in sqlite3 when queries are needed. |
 
-## Giới hạn khảo sát để agent sớm dịch
+## Limiting investigation so translation can start sooner
 
-Đây là đề xuất tổ chức, không phải benchmark hay option đã thêm vào CLI.
+These are proposed workflow practices. No benchmarks were run or CLI options added for them.
 
-1. **Một lần probe:** inventory metadata/count vào disk; trả một trang gồm engine, version, nhóm text, adapter/tool chọn, hash, phần chưa đọc được và bước kế tiếp. Chỉ in tối đa khoảng 20 tên file tiêu biểu, không đổ directory tree/source game.
-2. **Nạp theo nhánh:** skill lõi ngắn + một reference Ren'Py hoặc Unity. Báo cáo nghiên cứu/tool README chỉ mở đúng mục khi tool lỗi hoặc format mới; không tra web lại cho mỗi game khi recipe/version còn phù hợp.
-3. **Khảo sát ngôn ngữ đủ cho pilot:** đọc một cảnh và vài mục UI; ghi speaker, tên riêng, xưng hô có bằng chứng và unknown. Không bắt buộc đọc toàn bộ wiki/cốt truyện trước câu dịch đầu tiên. Trước bulk, hoàn tất kiểm kê cấu trúc trong phạm vi và quy tắc token; nghiên cứu tiếp khi cảnh mới cần, rà lại quyết định bị ảnh hưởng.
-4. **Pilot trước bulk:** round trip, một câu có token, dấu Việt/layout và đường nạp. Nếu native QA chưa chạy được, ghi pending và chỉ tiếp tục phần độc lập đã kiểm; không đổi tên static check thành playtest hoặc bắt agent đọc thêm repo vô hạn.
-5. **Mỗi batch chỉ nhận phần cần dùng:** cảnh hiện tại, lân cận cần thiết, hồ sơ nhân vật đang xuất hiện và thuật ngữ liên quan. Cẩm nang đầy đủ vẫn là nguồn chuẩn trên disk; cập nhật bản tóm tắt khi cẩm nang thay đổi. Không nạp cả corpus hay toàn bộ hồ sơ nhân vật cho mỗi lô, không cắt cảnh cứng chỉ để đạt số token.
-6. **Không quay lại khảo sát vô cớ:** nguồn/tool/config còn nguyên thì dùng manifest và kết quả đã kiểm. Một đường chính + một fallback thường đủ cho intake; lỗi còn lại phải ghi nguyên nhân cụ thể, chỉ mở rộng điều tra theo bằng chứng.
+1. **Survey once.** Save the metadata inventory and counts to disk. Return one page with the engine, version, text groups, selected adapter or tool, hashes, unreadable portions, and next step. Print at most about 20 representative filenames and leave out the directory tree and game source.
+2. **Load the relevant engine reference.** Use the short core skill and one Ren'Py or Unity reference. Open only the relevant section of the research report or tool README when a tool fails or a new format appears. Reuse the existing recipe and version when they still fit the game.
+3. **Research the language choices needed for the pilot.** Read one scene and a few UI entries. Record the speakers, proper names, evidence for forms of address, and open questions. Start translating without requiring a full read of the wiki or plot. Before bulk translation, finish the in-scope structural inventory and token rules. Investigate further when a new scene calls for it and revisit affected decisions.
+4. **Pilot before bulk translation.** Check the round trip, a line with tokens, Vietnamese diacritics and layout, and how the game loads the translation. If native QA cannot run yet, mark it pending and continue only with independent work that has been checked. Report static checks accurately and keep further repository reading tied to a specific need.
+5. **Provide only what each batch needs.** Include the current scene, necessary neighboring context, profiles for characters who appear, and relevant terminology. Keep the full game handbook as the source of truth on disk and update summaries when it changes. Leave unrelated corpus entries and character profiles out of the batch and keep scenes intact when a token target would split them.
+6. **Reuse verified investigation.** When the source, tool, and configuration are unchanged, use the existing manifest and verified results. One primary workflow and one fallback usually suffice for intake. Record the specific cause of remaining failures and extend the investigation only where the evidence warrants it.
 
-Mục tiêu vận hành ban đầu: báo cáo intake khoảng 500–1.000 token; reference engine khoảng 1.000 token; context cẩm nang mỗi batch khoảng 500–1.000 token nếu cảnh cho phép. Các mức này là ước lượng để thiết kế, chưa đo bằng tokenizer và không phải hạn mức để bỏ qua bằng chứng, kiểm chứng hay ngữ cảnh quan trọng.
+Initial operating targets were about 500–1,000 tokens for the intake report, about 1,000 tokens for the engine reference, and about 500–1,000 tokens of handbook context per batch when the scene allows. These are rough design estimates that were never measured with a tokenizer. Keep important evidence, verification, and context even if it takes more tokens.
 
-## Phần triển khai nhỏ nhất tiếp theo
+## Smallest next implementation steps
 
-- Viết hai reference ngắn Ren'Py/Unity và cho skill chỉ nạp nhánh đã nhận diện.
-- Thêm probe trả summary/manifest; tái sử dụng ENGINE.md và PROGRESS.md, không thêm một hệ quản lý trạng thái khác.
-- Làm adapter template Ren'Py trước; Unity bắt đầu từ text/TextAsset đã quan sát, có cả extract và rebuild. Mỗi writer có fixture round trip và pilot game.
-- Chỉ tải tool theo nhu cầu; ghi source/version/hash/license trong cơ chế hiện có. Không vendor cả app, cài API backend, tải model hoặc xây framework mọi engine.
+- Write short Ren'Py and Unity references and have the skill load only the identified engine's reference.
+- Add a probe that returns a summary and manifest. Reuse ENGINE.md and PROGRESS.md for state.
+- Implement the Ren'Py template adapter first. For Unity, start with observed text or TextAsset data and implement extraction and rebuilding together. Give each writer a round-trip fixture and a game pilot.
+- Download tools on demand and record source, version, hash, and license in the existing mechanism. Keep whole applications, API backends, model downloads, and an all-engine framework outside this implementation.
 
-## Giới hạn của nghiên cứu
+## Research limitations
 
-Không có game đích để chứng minh tương thích, font, coverage hay chất lượng bản dịch. Codeberg của rpatool chưa fetch được trong lượt này; đã kiểm snapshot GitHub của tác giả, không khẳng định đó là HEAD Codeberg. Tài liệu/source master có thể khác runtime game; phải đối chiếu version trước khi dùng. Chưa cài tool, benchmark token hoặc sửa workflow.
+No target game was available to demonstrate compatibility, font rendering, coverage, or translation quality. The rpatool Codeberg repository could not be fetched during this investigation. The reviewed snapshot came from the author's GitHub repository, so the Codeberg HEAD remained unverified. Documentation or source on master may differ from the game's runtime. Check the version before use. Tool installation, token benchmarks, and workflow changes were outside this research.

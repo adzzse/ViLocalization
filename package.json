@@ -2,7 +2,7 @@
   "name": "vilocalization",
   "version": "0.1.0",
   "private": true,
-  "description": "Workflow Việt hóa game theo ngữ cảnh, có QA và kiểm chứng round trip",
+  "description": "Context-aware game localization into Vietnamese with QA and round-trip verification",
   "type": "module",
   "engines": { "node": ">=22" },
   "scripts": {

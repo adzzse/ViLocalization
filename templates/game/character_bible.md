@@ -1,6 +1,6 @@
-# Hồ sơ nhân vật
+# Character profiles
 
-| Nhân vật | Vai trò/tuổi | Giới tính có bằng chứng | Giọng nói | Nguồn/ID |
+| Character | Role and age | Gender supported by evidence | Voice | Source or ID |
 | --- | --- | --- | --- | --- |
 
-Ghi unknown khi chưa xác minh; không suy ra người nói từ giọng văn hoặc câu đứng trước. Ghi quan hệ và cách xưng hô theo cặp vào `relationships.md`.
+Record `unknown` for unverified information. Verify speaker identity from evidence beyond writing style or the preceding line. Record relationships and forms of address by character pair in `relationships.md`.

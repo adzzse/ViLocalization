@@ -52,12 +52,12 @@ Sau `init`, trích xuất bằng `node scripts/workflow.mjs extract-engine <proj
 | `<engine>` | Đầu vào đã hỗ trợ |
 | --- | --- |
 | `mv`, `mz` | Thư mục `www` của [RPG Maker MV](docs/tools.md#rpg-maker-mv) hoặc root chứa `data/`, `js/` của [RPG Maker MZ](docs/tools.md#rpg-maker-mz). |
-| `wolf-rpg` | [WOLF RPG](docs/tools.md#wolf-rpg-trên-windows). Thư mục `Data` đã giải nén trên Windows. |
+| `wolf-rpg` | [WOLF RPG](docs/tools.md#wolf-rpg-on-windows). Thư mục `Data` đã giải nén trên Windows. |
 | `renpy` | [Ren’Py](docs/tools.md#renpy). Template native trong `game/tl/vi/`. |
 | `godot` | [Godot 4](docs/tools.md#godot-4). Scene/resource text đã chọn trong bản sao project nguồn. |
 | `unity` | [Unity](docs/tools.md#unity-textasset). JSON phẳng UTF-8 trong TextAsset đã chọn của tệp `.assets`. |
 
-Đối chiếu phạm vi và thử bản dựng trong engine trước khi dịch hàng loạt. Với định dạng khác, dùng [reader/writer riêng](docs/workflow.md#thêm-adapter-engine) và giữ chung corpus, batch, QA.
+Đối chiếu phạm vi và thử bản dựng trong engine trước khi dịch hàng loạt. Với định dạng khác, dùng [reader/writer riêng](docs/workflow.md#add-an-engine-adapter) và giữ chung corpus, batch, QA.
 
 ## Công cụ hỗ trợ
 
@@ -70,7 +70,7 @@ Skill hiện tại dùng thêm census/coverage, canary, rà thoại theo cảnh,
 - `scripts/wolf_rpg.py` dùng WolfTL đã ghim phiên bản. `scripts/engines/` chứa reader/writer Ren’Py, Godot và Unity.
 
 - [Workflow, schema và adapter engine](docs/workflow.md)
-- [Giữ bản rollback và dọn preview cũ](docs/workflow.md#dọn-bản-thử-cũ)
+- [Giữ bản rollback và dọn preview cũ](docs/workflow.md#clean-up-old-previews)
 - [Dùng các công cụ hỗ trợ](docs/tools.md)
 - [Nguồn, thay đổi so với upstream và license](docs/sources.md)
 

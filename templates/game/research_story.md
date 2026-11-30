@@ -1,11 +1,12 @@
-# Nghiên cứu game
+# Game research
 
-Ghi tên game, phiên bản, ngôn ngữ nguồn và phạm vi dịch. Dẫn nguồn bằng URL hoặc đường dẫn file + ID câu. Tách thông tin xác nhận, suy luận và chưa rõ. Đọc văn bản trong game trước; đối chiếu nguồn chính thức khi cần bối cảnh.
+Record the game name, version, source language, and translation scope. Cite a URL or a file path and line ID. Distinguish confirmed facts, inferences, and unknowns. Read the in-game text first and consult official sources if more context is needed.
 
-## Cốt truyện và thế giới
+## Story and setting
 
-## Nguồn và bằng chứng
-| Chủ đề | Kết luận | Nguồn | Độ chắc chắn |
+## Sources and evidence
+
+| Topic | Finding | Source | Confidence |
 | --- | --- | --- | --- |
 
-## Điểm chưa rõ
+## Open questions

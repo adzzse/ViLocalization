@@ -1,14 +1,14 @@
-# Tiến độ
+# Progress
 
-- Giai đoạn: khởi tạo; chưa có text nguồn.
-- Game/phiên bản và thư mục cài:
-- Spec đã duyệt: ngày, phạm vi và ô ngôn ngữ đã chốt.
-- Đường dịch: agent trực tiếp; ghi tool/adapter độc lập đang dùng.
-- Census: tổng đã phát hiện / đã kiểm kê đầy đủ; vùng chưa extract và lý do bỏ qua:
-- Canary, fitting và native QA: build/hash, cảnh đã thử, phần còn pending:
-- Lô đang xử lý và file đầu ra sở hữu:
-- Kiểm chứng gần nhất và dữ liệu được kiểm chứng:
-- Việc tiếp theo:
-- Blocker/câu cần hỏi: xem followups.md.
+- Stage — Initialized, awaiting source text.
+- Game, version, and installation directory
+- Spec approval — Record the date, approved scope, and selected language slot.
+- Translation method — The agent translates directly. Record any independent tool or adapter in use.
+- Source inventory — Record entries discovered, entries fully inventoried, areas not extracted, and reasons for any omissions.
+- Canary tests, fitting, and in-game QA — Record the build and hash, scenes tested, and pending checks.
+- Current batch and assigned output files
+- Most recent verification and the data it covered
+- Next steps
+- Blockers or open questions — See `followups.md`.
 
-Khi tiếp tục: đối chiếu project.json, corpus, B/manifest.json và E/; chạy status trước khi dịch lô còn thiếu.
+When resuming, reconcile `project.json`, the corpus, `B/manifest.json`, and `E/`. Run `status` before translating outstanding batches.

@@ -1,16 +1,19 @@
-# Hợp đồng engine
+# Engine contract
 
-Adapter có sẵn: flat JSON UTF-8 `{ "id": "source text" }`; không dùng trực tiếp cho JSON lồng nhau của RPG Maker. Với game thật, ghi engine/phiên bản, vị trí text, encoding, archive, công cụ extract/rebuild và font.
+The built-in adapter accepts flat UTF-8 JSON objects such as `{ "id": "source text" }`. RPG Maker's nested JSON requires its own adapter. For an actual game, record the engine and version, text location, encoding, archive, extraction and rebuild tools, and fonts.
 
-## Lệnh và kiểm chứng
-Ghi lệnh trích xuất, rebuild, so sánh dữ liệu chưa dịch và so sánh bản dịch với final.json. Giữ source và ID ổn định; thêm speaker/scene/order từ bằng chứng trong game. Mỗi vị trí xuất hiện có ID riêng, kể cả khi nội dung giống nhau.
+## Commands and verification
 
-## Font và layout
-- Font thực tế của thoại, tên nhân vật và UI. Ghi file/asset và fallback theo từng vùng.
-- Kiểm tra độ phủ. Ghi kết quả `cmap` hoặc bảng glyph cho chữ Việt NFC và ký tự từ corpus, mã còn thiếu và font cung cấp chúng.
-- Nhập tên hoặc text runtime (nếu có). Ghi chuỗi thử NFC/NFD, kết quả và phần còn chờ.
+Record the commands for extraction, rebuilding, comparison against untranslated data, and comparison of translations against `final.json`. Keep the source intact and IDs stable. Add speaker, scene, and order when supported by in-game evidence. Give each occurrence its own ID, including occurrences with identical text.
 
-Kiểm độ rộng hộp thoại, số dòng và phụ đề. Giới hạn ký tự không thay thế đo độ rộng thực tế.
+## Fonts and layout
 
-## Cài, rollback và cập nhật game
-Ghi danh sách file thay đổi, hash/phiên bản gốc, nơi backup và cách khôi phục. Đóng game trước khi cài bản vá đã được yêu cầu. Kiểm tra save/load và cảnh mẫu sau khi cài. Khi game cập nhật: giữ bản cũ, tạo project mới, chỉ tái dùng bản dịch sau khi đối chiếu ID + source + ngữ cảnh.
+- Identify the fonts actually used for dialogue, character names, and UI. Record the file or asset and fallback for each area.
+- Check glyph coverage. Record the `cmap` or glyph table results for Vietnamese characters in NFC and characters from the corpus, missing code points, and which fonts cover them.
+- If the game accepts names or runtime text, record the NFC and NFD test strings, results, and pending checks.
+
+Check dialogue box width, line count, and subtitles. Measure actual rendered width in addition to checking character limits.
+
+## Installation, rollback, and game updates
+
+Record the changed files, original hashes and version, backup location, and how to restore it. Close the game before installing the requested patch. Test save/load and a representative scene after installation. When the game updates, keep the old version and create a new project. Reuse a translation only after checking its ID, source text, and context.

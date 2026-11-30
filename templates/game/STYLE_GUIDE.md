@@ -1,22 +1,28 @@
-# Cẩm nang Việt hóa
+# Vietnamese localization style guide
 
-Trạng thái: cần nghiên cứu trước khi dịch.
+Status — Research required before translation.
 
-## Bối cảnh và giọng văn
-Ghi thể loại, thời đại, giọng kể, mức độ trang trọng và cách xử lý hài hước/chửi thề theo bản gốc.
+## Setting and tone
 
-## Xưng hô
-Ghi quy ước chung ở đây. Tra `relationships.md` để lấy xưng hô theo cặp và theo cảnh. Khi thiếu bằng chứng về giới tính hoặc quan hệ, dùng tên, chức danh hoặc lược chủ ngữ. Ghi câu cần xác minh vào `followups.md`.
+Record the genre, period, narrative voice, level of formality, and how to handle humor and profanity based on the original.
 
-## Tên và thuật ngữ
-Chốt trong glossary.tsv; ghi rõ nhóm giữ nguyên, dịch nghĩa hoặc phiên âm. Phân biệt chúng ta/chúng tôi theo phạm vi người nghe. Tách giọng thoại, tài liệu và UI.
+## Forms of address
 
-## Kỹ thuật
-Giữ đúng ID, biến, mã điều khiển, thẻ, mốc phụ đề và xuống dòng theo qa.json. Trong JSONL, xuống dòng thật ghi bằng escape JSON `\n`; chuỗi hai ký tự backslash+n ghi `\\n`. Thêm mã riêng của engine vào qa.json hoặc trường tokens của dòng nguồn trước lô thử.
+Record general conventions here. Consult `relationships.md` for forms of address by character pair and scene. When evidence about gender or relationships is missing, use names or titles, or omit the subject. Record lines that need verification in `followups.md`.
 
-## Ví dụ từ game
-Ghi câu gốc, bản dịch đã duyệt, ngữ cảnh và lý do để các lô sau làm theo.
+## Names and terminology
 
-## Quyết định bổ sung
-| Ngày | Quyết định | ID/cảnh liên quan | Lý do |
+Settle terms in `glossary.tsv`. Note which terms are kept as written, translated by meaning, or transliterated. Use `chúng ta` when including the listener and `chúng tôi` when excluding the listener. Use a distinct register for dialogue, documents, and UI.
+
+## Technical constraints
+
+Preserve IDs, variables, control codes, tags, subtitle timing, and line breaks according to `qa.json`. In JSONL, encode a real line break as the JSON escape `\n` and the two literal characters backslash and n as `\\n`. Add engine-specific codes to `qa.json` or the source row's `tokens` field before the pilot.
+
+## Examples from the game
+
+Record the original line, approved translation, context, and rationale to guide later batches.
+
+## Additional decisions
+
+| Date | Decision | Relevant ID or scene | Rationale |
 | --- | --- | --- | --- |

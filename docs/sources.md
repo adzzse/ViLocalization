@@ -1,28 +1,28 @@
-# Quản lý công cụ và giấy phép
+# Tool sources and licenses
 
-Công cụ được lưu trực tiếp trong vendor/. sources.lock.json nhóm file theo chức năng, ghi đường dẫn local và SHA256; `npm run check:sources` kiểm tra offline. Manifest dùng kiểm tra nguồn offline; cầu nối WOLF cũng đọc `asset_sha256` để xác minh executable trước khi chạy. Nó không chọn engine hoặc thay quy trình dịch.
+The repository stores its tools directly in `vendor/`. The `sources.lock.json` manifest groups files by purpose and records their local paths and SHA-256 hashes. `npm run check:sources` verifies the files offline. The WOLF bridge also uses `asset_sha256` to verify the executable before running it. Engine selection and the translation workflow are independent of the manifest.
 
-## Công cụ hiện có
+## Included tools
 
-| Thành phần | File | Giấy phép |
+| Component | File | License |
 | --- | --- | --- |
-| Chia lô | vendor/vh-workflow/build_batches.cjs | [MIT](../vendor/licenses/VH-Workflow-Skill.txt) |
-| Fitting chữ | vendor/text-fitting/layout.py và test_layout.py | [MIT](../vendor/licenses/python-tools-MIT.txt) |
-| Giải nén ASAR | vendor/asar/unpack_asar.py | [MIT](../vendor/licenses/python-tools-MIT.txt) |
-| WOLF RPG binary reader/writer | vendor/wolftl/WolfTL.exe | [MIT](../vendor/licenses/WolfTL.txt), kèm notices [CLI11](../vendor/licenses/WolfTL-CLI11.txt), [LZ4](../vendor/licenses/WolfTL-lz4.txt), [JSON](../vendor/licenses/WolfTL-json.txt) |
+| Batch builder | `vendor/vh-workflow/build_batches.cjs` | [MIT](../vendor/licenses/VH-Workflow-Skill.txt) |
+| Text fitting | `vendor/text-fitting/layout.py` and `test_layout.py` | [MIT](../vendor/licenses/python-tools-MIT.txt) |
+| ASAR unpacking | `vendor/asar/unpack_asar.py` | [MIT](../vendor/licenses/python-tools-MIT.txt) |
+| WOLF RPG binary reader/writer | `vendor/wolftl/WolfTL.exe` | [MIT](../vendor/licenses/WolfTL.txt), with notices for [CLI11](../vendor/licenses/WolfTL-CLI11.txt), [LZ4](../vendor/licenses/WolfTL-lz4.txt), and [JSON](../vendor/licenses/WolfTL-json.txt) |
 
-Thông báo bản quyền và toàn văn license phải được giữ khi phân phối mã có nguồn gốc bên thứ ba. Giấy phép công cụ không cấp quyền đối với tài sản game. Batch builder giữ thông tin nguồn riêng trong manifest; công cụ Python được quản lý bằng phiên bản file local, hash và license.
+Retain copyright notices and full license texts when distributing third-party code. Rights to game assets require separate authorization. The batch builder records upstream provenance separately in the manifest. The Python tools use local file versions, hashes, and licenses.
 
-## Hành vi cần bảo toàn
+## Behavior to preserve
 
-- Batch builder gom thoại theo cảnh và giữ ID; trường en chứa ngôn ngữ nguồn bất kỳ. Bản local bỏ một BOM ở đầu corpus và escape backslash/CR/LF trong bản đọc để phân biệt xuống dòng thật với ký tự literal; corpus vẫn là nguồn chính xác.
-- ASAR kiểm tra header, đường dẫn, vùng dữ liệu, tên trùng, link và size sidecar trước khi ghi; chỉ chấp nhận thư mục output mới và giữ archive nguồn. Bản local yêu cầu `size`/`offset` tường minh, ghi độc quyền để không đè tệp, và chỉ công bố thư mục output sau khi mọi tệp giải nén xong; lỗi giữa chừng dọn vùng tạm và có thể chạy lại.
-- Fitting chỉ xuất đề xuất. CLI thử các số hàng cho phép khi ước lượng ban đầu bỏ sót phương án vừa hộp; module lõi được kiểm bằng bộ regression đi kèm. Bản local gộp các đoạn phân cách liền nhau để giữ khoảng trắng toàn chiều rộng giữa dòng.
-- Gate Node giữ token đúng hoa/thường, coverage, revision và cấu trúc trước rebuild.
-- Tuyến Unity nạp [UnityPy 1.25.4](https://pypi.org/project/UnityPy/1.25.4/) (MIT) từ môi trường Python riêng. Repo giữ pin tại `scripts/engines/requirements-unity.txt`. Các script Ren’Py, Godot và Unity trong repo triển khai theo định dạng đã đối chiếu và dùng fixture tổng hợp.
+- The batch builder groups dialogue by scene and preserves IDs. The `en` field can hold any source language. The local version removes one BOM from the start of the corpus and escapes backslashes, CR, and LF in the dialogue transcript to distinguish line breaks from literal characters. The corpus remains authoritative.
+- The ASAR unpacker checks the header, paths, data ranges, duplicate names, links, and sidecar sizes before writing. It requires a new output directory and preserves the source archive. The local version requires explicit `size` and `offset`, uses exclusive writes to avoid overwriting files, and publishes the output directory only after extracting every file. On failure it cleans up the temporary directory so you can retry.
+- The fitting tool only proposes changes. If the initial estimate misses a layout that fits the box, the CLI tries the allowed row counts. The bundled regression suite tests the core module. The local version merges adjacent separators to preserve full-width spaces within a line.
+- The Node.js checks enforce case-sensitive tokens, coverage, revisions, and structure before rebuild.
+- The Unity workflow loads UnityPy 1.25.4 (MIT) from a separate Python environment. The repository pins the version in `scripts/engines/requirements-unity.txt`. The repository's Ren’Py, Godot, and Unity scripts implement verified formats and use synthetic fixtures. See [UnityPy 1.25.4](https://pypi.org/project/UnityPy/1.25.4/).
 
-## Cập nhật
+## Updates
 
-Giữ thay đổi local, đọc diff/dependency/license rồi cập nhật SHA256 của file được đổi trong manifest. `upstream_sha256` là hash phiên bản nhập ban đầu; `modified: false` yêu cầu file vẫn trùng hash đó. Giữ bytes vendor nguyên qua checkout để kết quả nhất quán trên Windows/Linux.
+Preserve local changes, review the diff, dependencies, and licenses, and update the SHA-256 hashes for changed files in the manifest. `upstream_sha256` is the hash of the version originally imported. `modified: false` requires the file to still match that hash. Preserve vendor file bytes across checkouts for consistent results on Windows and Linux.
 
-Chạy npm test, npm run demo và npm run test:tools. Nếu đổi adapter, chứng minh round trip và kiểm lại phần game bị ảnh hưởng. Xem [cách dùng công cụ](tools.md) và [quy trình kiểm chứng](../.agents/skills/viet-hoa-game/references/translation-workflow.md).
+Run `npm test`, `npm run demo`, and `npm run test:tools`. When changing an adapter, demonstrate a round trip and retest the affected parts of the game. See the [tool instructions](tools.md) and [verification workflow](../.agents/skills/viet-hoa-game/references/translation-workflow.md).

@@ -1,4 +1,4 @@
-# Câu cần xác minh
+# Items to verify
 
-| ID/cảnh | Vấn đề | Bằng chứng đang có | Quyết định/cần hỏi |
+| ID or scene | Issue | Available evidence | Decision or open question |
 | --- | --- | --- | --- |

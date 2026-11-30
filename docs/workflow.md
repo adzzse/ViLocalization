@@ -1,140 +1,140 @@
-# Quy trình Việt hóa
+# Vietnamese localization workflow
 
-## Workspace và các mốc chốt
+## Workspace and milestones
 
-Tạo project bằng `node scripts/workflow.mjs init <slug> <source-language>`. Mọi lệnh chạy từ root repo; tham số project là đường dẫn, ví dụ `projects/my-game`. Mỗi phiên bản game có project riêng. Game gốc giữ ở vị trí của bạn; bản sao text, corpus, E/, build/ và ghi chú sống trong project. Chỉ làm việc với file thuộc phạm vi dịch.
+Create a project with `node scripts/workflow.mjs init <slug> <source-language>`. Run commands from the repository root and pass a project directory such as `projects/my-game`. Use a separate project for each game version. Keep the original game in place and store copies of the text files, the corpus, `E/`, `build/`, and project notes in the project directory. Work only on files within the translation scope.
 
-| Mốc | Công việc | Điều kiện đi tiếp |
+| Milestone | Work | Before proceeding |
 | --- | --- | --- |
-| Khảo sát và spec | Xác định engine, nguồn chữ và các ô ngôn ngữ | SPEC.md ghi phạm vi, độ khả thi, phương án locale và các bước dịch |
-| Extract | Corpus có ID theo vị trí; đọc và viết ngược text | Nguồn có hash; identity round trip giống byte hoặc tương đương ngữ nghĩa có giải thích |
-| Duyệt spec | Gửi spec và bản đọc thoại nguồn nếu có | Người dùng duyệt phạm vi và hướng triển khai trước khi dịch thử |
-| Research | Đọc text game, tra nguồn, xác minh nhân vật/quan hệ | Hồ sơ và relationships.md ghi bằng chứng và điểm chưa rõ |
-| Cẩm nang | Xưng hô có hướng, giọng văn, glossary, tên riêng | STYLE_GUIDE.md được điền cho chính game này |
-| Pilot | Một cảnh liên tục và UI có biến/thẻ; [dựng, thử và hoàn tác trên bản sao](#pilot-và-xác-minh-revision) | Token đúng; font và layout chấp nhận được trước khi dịch rộng |
-| Dịch | Đọc theo cảnh, giữ câu nguồn, viết JSONL theo batch | Mỗi ID có bản dịch; chỗ chưa chắc nằm trong followups.md |
-| QA | Rà nghĩa theo cảnh, kiểm chữ và bố cục ở phần vừa đổi | Ghi phần đã rà và các trường hợp hiển thị đã thử |
-| Build | `build` hoặc `finalize` và writer riêng | QA cấu trúc đạt, đọc ngược khớp final, file ngoài phạm vi không đổi |
-| Playtest/patch | Thử UI, thoại, save/load, phụ đề; chuẩn bị rollback | Ghi cảnh đã thử, hash gốc, file patch, giới hạn còn lại |
+| Survey and spec | Identify the engine, text sources, and language slots | `SPEC.md` records the scope, feasibility, locale strategy, and translation steps |
+| Extract | Assign each occurrence its own corpus ID and verify that the reader and writer round-trip the text | Record source hashes. Verify byte identity or document why the decoded result is equivalent |
+| Approve the spec | Share the spec and a source dialogue transcript when available | The user approves the scope and implementation approach before pilot translation |
+| Research | Read the game text, consult sources, and verify characters and relationships | Character profiles and `relationships.md` record evidence and open questions |
+| Style guide | Document forms of address in both directions, tone, terminology, and proper names | Complete `STYLE_GUIDE.md` for the game |
+| Pilot | Use one continuous scene and UI text with variables or markup. [Build, test, and roll back on a copy](#pilot-and-revision-verification) | Verify tokens and check that fonts and layout are acceptable before bulk translation |
+| Translate | Read by scene, preserve source lines, and write JSONL by batch | Each ID has a translation. Record open questions in `followups.md` |
+| QA | Review meaning by scene and check text rendering and layout in the areas that changed | Record the reviewed material and display cases tested |
+| Build | Run `build` or run `finalize` followed by a custom writer | Structural QA passes, readback matches the final translations, and files outside scope are unchanged |
+| Playtest and patch | Test UI, dialogue, save/load, and subtitles, and prepare rollback | Record tested scenes, original hashes, patch files, and remaining limitations |
 
-Chỉ cài vào game hoặc phát hành khi nằm trong yêu cầu hiện tại. Giữ game đóng khi thay file và giữ backup ngoài thư mục bản vá. Xuất patch chỉ gồm file đổi và hướng dẫn cài/khôi phục; ghi rõ phiên bản game tương thích.
+Install or release only within the current request. Keep the game closed while replacing files and store backups outside the patch directory. Include only changed files and installation and restoration instructions in the patch. State the compatible game version.
 
-## Spec trước khi dịch
+## Approve the spec before translating
 
-`init` chép sẵn [mẫu spec](../templates/game/SPEC.md) vào `SPEC.md`. Với game mới hoặc khi mở rộng phạm vi, chuẩn bị nguồn và gửi `SPEC.md` cùng `dialogue.source.txt` nếu có thoại trích được. Nếu game chỉ có text khác, gửi danh sách lô nguồn. Ghi rõ những phần chưa trích được và lý do.
+`init` copies the [spec template](../templates/game/SPEC.md) into `SPEC.md`. For a new game or when expanding the scope, prepare the source and share `SPEC.md` with `dialogue.source.txt` if dialogue is available. If the game only has other types of text, share the list of source batches. Document any text you could not extract and why.
 
-Chờ người dùng duyệt bản spec đã gửi trước khi dịch thử hoặc ghi bản dịch vào `E/`. Ghi ngày, phạm vi và ô ngôn ngữ đã duyệt trong `PROGRESS.md`. Khi tiếp tục trong phạm vi đó, dùng lại quyết định đã chốt. Nếu đổi phạm vi hoặc phương án ô ngôn ngữ, trình spec cập nhật trước khi dịch phần thay đổi.
+Wait for the user to approve the submitted spec before translating the pilot or writing translations to `E/`. Record the date, approved scope, and language slot in `PROGRESS.md`. Reuse that approval when resuming within the approved scope. If the scope or language-slot strategy changes, share an updated spec before translating the affected material.
 
-Đề xuất thêm ô Tiếng Việt khi engine có đường mở rộng locale phù hợp. Nếu dùng một ô có sẵn, ghi rõ ô bị thay và ảnh hưởng đến các ngôn ngữ khác, giao diện và lưu/tải. Ghi điểm chưa rõ cùng phép thử nhỏ cần làm. Các lệnh, hash và bằng chứng chi tiết đặt ở `ENGINE.md`, tiến độ thực tế đặt ở `PROGRESS.md`.
+Propose adding a Vietnamese language slot when the engine supports extending its locales. If reusing an existing slot, document which one will be replaced and the effects on other languages, the UI, and save/load. Record open questions and the small tests needed to resolve them. Keep detailed commands, hashes, and evidence in `ENGINE.md` and track progress in `PROGRESS.md`.
 
-## Tự chuẩn bị nguồn rồi giao agent
+## Prepare sources and hand off to the agent
 
-Phần chuẩn bị chạy bằng Node.js 22+ và công cụ của engine. Chạy các lệnh từ root ViLocalization.
+Source preparation uses Node.js 22+ and tools for the game engine. Run the commands from the ViLocalization repository root.
 
-1. **Tạo project.** Chạy `node scripts/workflow.mjs init my-game ja`, thay slug và mã ngôn ngữ nguồn cho đúng game. Nếu adapter có bước khởi tạo riêng, làm theo `ENGINE.md`. Khảo sát, điền `SPEC.md` và sao lưu dữ liệu nguồn trước khi trích xuất.
-2. **Trích xuất.** Với JSON phẳng, chạy `node scripts/workflow.mjs extract projects/my-game D:/backup/strings.ja.json`. Với engine khác, chạy lệnh trích xuất trong `ENGINE.md`. Kiểm tra hash và round trip, rồi xác nhận `corpus.jsonl` có ID và ngữ cảnh. Adapter JSON phẳng mặc định gán `text`. Nếu đã xác minh một mục là thoại, bổ sung `kind: "dlg"`, cảnh và thứ tự trước khi chia lô.
-3. **Chia lô và xuất bản đọc.** Chạy `node scripts/workflow.mjs batch projects/my-game`. Với corpus có thoại, chạy `node scripts/workflow.mjs export-dialogue projects/my-game` để tạo `dialogue.source.txt` cùng kiểu trình bày với `dialogue.txt`. Cột `VI` để trống. Nếu adapter có cột English riêng, đặt `dialogue.en.json` cạnh corpus trước khi xuất.
-4. **Duyệt rồi giao agent dịch.** Duyệt `SPEC.md` và giao lô trong `B/`, manifest, phần cẩm nang liên quan và `dialogue.source.txt` để đối chiếu. Agent dịch từ nguyên văn và lưu theo ID vào `E/`.
-5. **Dựng và đóng gói.** Dùng các lệnh [QA và tiếp tục](#qa-và-tiếp-tục) sau khi agent dịch và rà xong. Với engine riêng, chạy `finalize` và writer trong `ENGINE.md`. Mở lại gói để đối chiếu danh sách tệp và hash, kèm hướng dẫn phiên bản, cài đặt và hoàn tác.
+1. **Create the project.** Run `node scripts/workflow.mjs init my-game ja` with the correct slug and source language code. Follow `ENGINE.md` if the adapter requires its own setup. Survey the game, fill in `SPEC.md`, and back up source data before extracting it.
+2. **Extract the source.** For flat JSON, run `node scripts/workflow.mjs extract projects/my-game D:/backup/strings.ja.json`. For other engines, use the extraction command in `ENGINE.md`. Verify the hashes and round trip, then check that `corpus.jsonl` contains IDs and context. The flat JSON adapter sets the kind to `text` by default. If an entry is confirmed dialogue, add `kind: "dlg"`, the scene, and its order before batching.
+3. **Batch and export the transcript.** Run `node scripts/workflow.mjs batch projects/my-game`. For a corpus with dialogue, run `node scripts/workflow.mjs export-dialogue projects/my-game` to create `dialogue.source.txt` in the same format as `dialogue.txt`. Leave the `VI` column blank. If the adapter provides a separate English column, place `dialogue.en.json` next to the corpus before exporting.
+4. **Approve the spec and hand off translation.** Approve `SPEC.md` and share the batches in `B/`, the manifest, the relevant style guide sections, and `dialogue.source.txt` for reference. The agent translates from the original text and writes each ID to `E/`.
+5. **Build and package.** After the agent translates and reviews the text, use the [QA and resume commands](#qa-and-resuming-work). For a custom engine integration, run `finalize` and the writer in `ENGINE.md`. Reopen the package and verify the file list and hashes. Include the game version and instructions for installation and rollback.
 
-## Corpus và bản dịch
+## Corpus and translations
 
-`corpus.jsonl`: một object mỗi dòng, mỗi vị trí xuất hiện là một ID riêng:
+Each line of `corpus.jsonl` contains one object, and each occurrence has its own ID.
 
 ```json
 {"id":"chapter1:scene2:line3","key":"original-key","kind":"dlg","en":"Are you ready, {PLAYER}?","vi":"","speaker":"Mira","scene":"chapter1-scene2","order":3}
 ```
 
-- `en`: nguyên văn nguồn, dù là Anh/Nhật/Hàn/Trung hoặc ngôn ngữ khác; không dịch qua tiếng Anh trung gian.
-- `vi`: bản cũ để tham khảo; output vẫn cần có từng ID, kể cả giữ nguyên bản cũ.
-- `kind`: `dlg`, `choice`, `text`. `speaker`, `scene`, `order` lấy từ dữ liệu game, không đoán từ câu trước.
-- `group`: nhóm UI/tài liệu; `key`: khóa gốc. `tokens`: danh sách literal kỹ thuật riêng cần giữ nguyên số lần xuất hiện.
-- Giữ hai dòng giống text nhưng khác ngữ cảnh thành hai ID; bản đầu không tự deduplicate/propagate.
-- Với adapter flat JSON, giữ nguyên `id`, `key`, `en`; có thể bổ sung metadata ngữ cảnh trước chia lô.
+- `en` contains the original text in any source language, including English, Japanese, Korean, or Chinese. Translate directly from it.
+- `vi` contains any prior translation for reference. Include each ID in the output even if you reuse the prior translation.
+- `kind` is `dlg`, `choice`, or `text`. Take `speaker`, `scene`, and `order` from the game data. Avoid inferring them from the preceding line.
+- `group` identifies a UI or document group, and `key` is the original key. `tokens` lists technical literals whose occurrence counts must be preserved.
+- Give identical strings in different contexts distinct IDs. The first pass leaves them separate and does not automatically reuse one translation for another.
+- For the flat JSON adapter, preserve `id`, `key`, and `en`. You can add context metadata before batching.
 
-`batch` dùng script VH nguyên gốc, mục tiêu khoảng 15.000 ký tự nguồn/lô và gom thoại theo cảnh. Một cảnh lớn có thể tách lô; đọc cả lân cận trong corpus khi dịch phần tiếp. `B/manifest.json` giữ danh sách ID; `B/*.txt` là bản xem cho người/agent. Nhãn `EN:` cũng là nguồn bất kỳ ngôn ngữ. Các lô đã tạo được giữ nguyên khi resume.
+`batch` uses the original VH script, targets roughly 15,000 source characters per batch, and groups dialogue by scene. A large scene may span batches. Read adjacent entries in the corpus when continuing that scene. `B/manifest.json` lists the IDs and `B/*.txt` supplies a readable view for people and agents. The `EN:` label also denotes the original text in any source language. Existing batches remain in place when work resumes.
 
-Output: `E/b001_dialogue.part01.jsonl` hoặc tên batch thực tế trong manifest:
+Write the output to `E/b001_dialogue.part01.jsonl`, using the actual batch name from the manifest.
 
 ```json
 {"id":"chapter1:scene2:line3","vi":"Sẵn sàng chưa, {PLAYER}?"}
 ```
 
-Mỗi file có tối đa một dòng cho mỗi ID. File revision sắp xếp sau ghi đè dòng cũ, ví dụ part01 → part02; dùng số có cùng độ dài. Chỉ sửa những ID cần sửa ở revision sau. Xuống dòng thật dùng escape JSON `\n`; literal backslash+n dùng `\\n`. Không cần và không được chuyển escape thêm một lần sau JSON.parse. Bản đọc `B/*.txt` escape cả backslash, CR và LF (`\\`, `\r`, `\n`) để phân biệt xuống dòng thật với ký tự literal; `corpus.jsonl` vẫn là nguồn chính xác khi đối chiếu. Các lô đang dùng giữ nguyên; cách hiển thị mới áp dụng cho lần chia lô mới.
+Each file can contain at most one line per ID. A later-sorting revision overrides an earlier entry, such as `part02` overriding `part01`. Keep revision numbers the same length and include only the IDs that need correction in the next revision. Use the JSON escape `\n` for a line break and `\\n` for a literal backslash followed by `n`. Once `JSON.parse` has decoded the value, leave its escape sequences as parsed. The readable `B/*.txt` files escape backslashes, CR, and LF (`\\`, `\r`, and `\n`) to distinguish line breaks from literal characters. Consult `corpus.jsonl` for the exact source. The updated display applies to new batches, while existing batch files remain unchanged.
 
-Khi reader riêng tìm thêm chữ trong cùng phiên bản (`adapter: null`), xuất các occurrence đã xác minh vào JSONL theo schema corpus, để `vi` rỗng, giữ ngữ cảnh và metadata vị trí. Đặt tên mới theo loại lô, ví dụ `b012_text.jsonl`:
+When a custom reader discovers more text in the same game version (`adapter: null`), export verified occurrences as JSONL using the corpus schema. Leave `vi` empty and keep the context and location metadata. Use a new filename matching the batch type, such as `b012_text.jsonl`.
 
 ```powershell
 node scripts/workflow.mjs append-batch projects/my-game D:/review/b012_text.jsonl
 ```
 
-Lệnh thêm corpus, `B/b012_text.txt` và manifest. Giữ selection để chạy lại nếu bị ngắt giữa chừng. Mỗi project chạy tuần tự các lệnh ghi. Adapter/reader vẫn chịu trách nhiệm xác minh nguồn, token và loại mục trước khi nhập lô.
+The command adds entries to the corpus and updates `B/b012_text.txt` and the manifest. Keep the selection so you can retry after an interruption. Run write commands sequentially within each project. The adapter or reader must still verify the source, tokens, and entry kind before import.
 
-## QA và tiếp tục
+## QA and resuming work
 
 ```powershell
 node scripts/workflow.mjs status projects/my-game
 node scripts/workflow.mjs build projects/my-game
 ```
 
-`status` báo tiến độ, lô đầu tiên còn thiếu bản dịch và các lỗi cần xem. Với JSON phẳng và các tuyến trong `extract-engine`, `build` chạy QA, dựng output rồi cập nhật `final.json` của project. Với writer riêng theo game, chạy `finalize` để QA và ghi final rồi chạy writer trong `ENGINE.md`. Dùng `check` khi chỉ cần chẩn đoán QA và `rebuild` khi cần dựng lại từ final đã chốt. QA trả mã lỗi khác 0 khi chưa hợp lệ. Gate kiểm tra coverage manifest, ID sai/lặp, JSON lỗi, giá trị không phải string, UTF-8 lỗi, bản dịch rỗng, placeholder phân biệt hoa/thường, thẻ theo thứ tự/thuộc tính, timing, mã điều khiển và xuống dòng. `finalize` không dùng bản cũ để lấp dòng thiếu. `rebuild` chặn final.json cũ hoặc đã bị sửa ngoài luồng và kiểm tra hash nguồn/corpus. Printf không đánh số (`%s`, `%d`) phải giữ thứ tự đối số; dạng đánh số (`%1$s`, `%2$d`) được đổi vị trí. Literal `%%` được giữ riêng, không coi phần sau là một đối số mới. Có thể giới hạn kiểm printf theo đúng trường game định dạng:
+`status` reports progress, the first incomplete batch, and errors that need review. For flat JSON and the supported `extract-engine` paths, `build` runs QA, rebuilds the output, and then updates the project's `final.json`. For a game-specific writer, run `finalize` to run QA and write the final translations, then run the writer in `ENGINE.md`. Use `check` for QA diagnostics and `rebuild` to rebuild from an approved final file. QA returns a nonzero exit code when validation fails. It checks manifest coverage, invalid or duplicate IDs, invalid JSON, non-string values, invalid UTF-8, empty translations, case-sensitive placeholders, tag order and attributes, timing, control codes, and line breaks. `finalize` requires a translation for each ID in the current batches. `rebuild` rejects stale or externally edited `final.json` and verifies the source and corpus hashes. Unnumbered printf placeholders (`%s`, `%d`) must preserve argument order. Numbered placeholders (`%1$s`, `%2$d`) may be reordered. A literal `%%` is handled separately and does not introduce a new argument. You can restrict printf checks to the fields that the game formats.
 
 ```json
 { "printf_ids": ["menu:score", "battle:turn"] }
 ```
 
-Khi khóa vắng, mọi ID được kiểm printf như trước. Khi có, mảng phải gồm ID chuỗi không rỗng, tồn tại trong corpus và không trùng; mảng rỗng tắt kiểm printf toàn project. Người cấu hình xác định trường nào game thực sự đưa qua printf; QA MV vẫn kiểm `%1` độc lập.
+With the key omitted, printf checks apply to every ID. When present, each array entry must be a nonempty, unique ID from the corpus. An empty array disables printf checks across the project. The person configuring QA determines which fields the game passes to printf. RPG Maker MV QA checks `%1` independently.
 
-Khi QA đạt, `finalize` tự tạo `dialogue.txt` ở root project nếu có mục `dlg` trong manifest. File theo thứ tự lô, giữ cảnh, ID, người nói, nguyên văn và bản Việt đã chốt. Nếu nguồn là tiếng Anh thì nguyên văn hiện ở `EN`. Với nguồn khác, adapter có thể xuất thêm `dialogue.en.json` cạnh corpus dưới dạng object `{ "ID": "tiếng Anh gốc" }`. `EN` hiện `[Không có]` khi nguồn thiếu mục tiếng Anh. `dialogue.txt` dùng để đọc và đối chiếu. Sửa bản dịch trong `E/`, rồi chạy lại `finalize` để cập nhật file.
+When QA passes, `finalize` creates `dialogue.txt` at the project root if the manifest contains `dlg` entries. The transcript follows batch order and includes the scene, ID, speaker, original text, and final Vietnamese translation. For an English source, the original appears under `EN`. For other source languages, the adapter can supply `dialogue.en.json` next to the corpus as an object such as `{ "ID": "original English text" }`. When English text is unavailable, `EN` displays `[Không có]` (unavailable). Use `dialogue.txt` to read and compare entries. Edit translations in `E/`, then rerun `finalize` to update the transcript.
 
-Khi bàn giao, agent cập nhật [mẫu quan hệ nhân vật](../templates/game/relationships.md) thành `relationships.md` cạnh `dialogue.txt`. Ghi quan hệ, xưng hô từng chiều và ID nguồn hoặc cảnh làm bằng chứng. Đánh dấu mục suy luận hoặc chưa xác minh.
+At handoff, fill out the [character relationship template](../templates/game/relationships.md) as `relationships.md` next to `dialogue.txt`. Record the relationships, forms of address in each direction, and source IDs or scenes as evidence. Mark inferences and unverified entries.
 
-`qa.json` là các regex/rule của game: bổ sung engine tags, printf/control code hoặc literal `tokens` trước pilot. Mặc định chưa bao phủ mọi ngữ pháp token của mọi engine. Rule có thể báo nhầm với dấu ngoặc trong văn tự nhiên: xác nhận đó là text hay mã trong ENGINE.md rồi sửa rule phù hợp. Rà ngữ nghĩa và font vẫn là bước riêng.
+`qa.json` contains the game's rules and regular expressions. Before the pilot, add engine tags, printf placeholders, control codes, or literal `tokens` as needed. Extend the defaults for the token syntax your engine uses. Parentheses or brackets in natural text may trigger a false positive. Confirm in `ENGINE.md` whether the characters are prose or a control code and adjust the rule accordingly. Review meaning and fonts separately.
 
-Trước nghỉ, cập nhật `PROGRESS.md` với lô đang làm, bước tiếp theo, bản dựng đã xác minh và đường dẫn bằng chứng. Khi tiếp tục, dùng `status` để vào đúng lô, kiểm tra bản đang chạy từ process record nếu có, và đọc phần liên quan của `ENGINE.md` cùng cẩm nang trước khi dịch hoặc dựng tiếp.
+Before pausing, update `PROGRESS.md` with the current batch, next step, verified build, and evidence paths. On resuming, run `status` to find the correct batch, check the running build from its process record if available, and read the relevant parts of `ENGINE.md` and the style guide before translating or rebuilding.
 
-## Pilot và xác minh revision
+## Pilot and revision verification
 
-Với adapter xuất ZIP qua CLI chung, `build` và `rebuild` tạo revision mới trong `build/preview-r<N>/` sau khi ghi, đọc lại và kiểm ZIP thành công. Dùng đường dẫn lệnh trả về. Thư mục có `patch.zip`, bản chụp `final.json` dùng để dựng và `build-report.json` ghi SHA-256 của cả hai. Một lần dựng lỗi giữ nguyên các revision trước đó.
+For adapters that export ZIP files through the shared CLI, `build` and `rebuild` create a new revision in `build/preview-r<N>/` after successfully writing, reading back, and checking the ZIP. Use the path returned by the command. The directory contains `patch.zip`, the snapshot of `final.json` used to build it, and `build-report.json` with SHA-256 hashes for both. A failed build leaves previous revisions intact.
 
-1. Dùng một lát cắt nhỏ để thử trước khi dịch rộng. Lấy SHA-256 của đúng ZIP sẽ cài và đối chiếu với `build-report.json`. Trên PowerShell có thể dùng `Get-FileHash -Algorithm SHA256 -LiteralPath 'projects/my-game/build/preview-r1/patch.zip'`.
-2. Dùng bản sao game đúng phiên bản. Sao lưu file sẽ thay, cài gói và kiểm phần đã đổi như thoại, biến/thẻ, font và độ vừa khung. Kiểm lưu/tải khi thay đổi có thể ảnh hưởng đến save hoặc cách nạp locale. Thử khôi phục file từ backup và mở lại bản sao.
-3. Ghi `verification.json` cạnh `build-report.json`. Dùng `pass` khi các phép thử đã ghi đạt, hoặc `fail` khi phát hiện lỗi. Ghi phạm vi, phần chưa thử và lỗi nếu có. Cập nhật `PROGRESS.md` bằng đường dẫn revision và bằng chứng.
+1. Test a small slice before bulk translation. Get the SHA-256 hash of the exact ZIP you will install and compare it with `build-report.json`. In PowerShell, you can run `Get-FileHash -Algorithm SHA256 -LiteralPath 'projects/my-game/build/preview-r1/patch.zip'`.
+2. Use a copy of the matching game version. Back up the files to be replaced, install the package, and test the changed dialogue, variables, tags, fonts, and layout as applicable. Test save/load if the changes may affect saves or locale loading. Restore the backed-up files and reopen the copy to verify rollback.
+3. Write `verification.json` next to `build-report.json`. Use `pass` if the recorded tests pass or `fail` if you find a problem. Record the scope, anything untested, and any errors. Update `PROGRESS.md` with the revision and evidence paths.
 
 ```json
 {
   "result": "pass",
-  "scope": "Menu và cảnh mở đầu trên bản sao 1.0. Chữ và biến hiển thị đúng, hoàn tác thành công. Chưa thử save cũ.",
+  "scope": "Menu and opening scene on a copy of version 1.0. Text and variables displayed correctly, and rollback succeeded. Existing saves were not tested.",
   "artifacts": {
-    "patch.zip": "<SHA-256 của ZIP đã thử>"
+    "patch.zip": "<SHA-256 of the tested ZIP>"
   }
 }
 ```
 
-## Dọn bản thử cũ
+## Clean up old previews
 
-Giữ hai bản đã xác minh gần nhất để rollback, bản đang thử và bản cần tái hiện lỗi. Với revision ZIP của CLI chung, `prune-builds` chỉ tính một bản làm mốc rollback khi `verification.json` có `result: "pass"`, `scope` có nội dung và hash khớp báo cáo build. Build và đọc lại ZIP là bước kiểm riêng trước playtest.
+Keep the two most recent verified rollback builds, the build currently under test, and builds needed to reproduce issues. For ZIP revisions created by the shared CLI, `prune-builds` counts a revision as a rollback target only if `verification.json` has `result: "pass"`, a nonempty `scope`, and a hash matching the build report. Building and reading back the ZIP are checks that precede playtesting.
 
-Với writer riêng có nhiều lần thử, cũng dùng `build/preview-r<N>/`. Ghi SHA-256 của các file đóng gói cần dọn vào `build-report.json`, ví dụ `{"artifacts":{"game/Preview.exe":"<SHA-256>","pilot.pck":"<SHA-256>"}}`. Ghi hash của file đã thử, kết quả và phạm vi vào `verification.json`. Dùng đường dẫn tương đối trong bản thử và dấu `/`. Báo cáo cũ của writer riêng thiếu `result` vẫn được đối chiếu theo hash, gồm cả định dạng EXE/PCK cũ. Hỗ trợ dọn payload `.exe`, `.pck`, `.zip`, `.7z` và `.asar`.
+For a custom writer with multiple trial builds, use `build/preview-r<N>/` too. Record SHA-256 hashes for packaged files eligible for cleanup in `build-report.json`, for example `{"artifacts":{"game/Preview.exe":"<SHA-256>","pilot.pck":"<SHA-256>"}}`. In `verification.json`, record the hash of the tested file, the result, and the scope. Use paths relative to the preview directory with `/` separators. Older custom-writer reports without a `result` are still matched by hash, including the old EXE and PCK formats. Cleanup supports payloads with `.exe`, `.pck`, `.zip`, `.7z`, and `.asar` extensions.
 
-Sau khi ghi kết quả vào `PROGRESS.md`, chạy xem trước và dọn theo đợt khi dung lượng đáng thu hồi. Khi bàn giao, giữ gói phát hành, bản rollback và hồ sơ bàn giao.
+After recording the result in `PROGRESS.md`, preview cleanup and apply it in batches when it would reclaim a meaningful amount of space. At handoff, keep the release package, rollback builds, and handoff records.
 
 ```powershell
 node scripts/workflow.mjs prune-builds projects/my-game
 ```
 
-Lệnh trên chỉ in danh sách và tổng byte. Đặt file `KEEP` cạnh báo cáo của bản cần giữ thêm. Đặt bản phát hành và backup ngoài các thư mục preview. Sau khi xem danh sách, dừng writer cho project rồi thêm `--apply` nếu muốn xóa các payload được liệt kê. Lệnh kiểm hash của hai bản giữ lại và các file sắp xóa, ghi `pruned.json` cạnh báo cáo trước khi xóa payload. Giữ log, báo cáo, nguồn và các file chưa được khai báo. `pruned.json` lưu vết việc dọn. Rollback dùng bản dựng hoặc backup còn giữ. Nếu gói đã cài hay bản cần tái hiện lỗi nằm trong danh sách, ghim nó trước khi dọn.
+The command above prints the list and total bytes. Place a `KEEP` file next to the report for any additional build you want to keep. Store releases and backups outside the preview directories. After reviewing the list, stop the project's writer and add `--apply` to delete the listed payloads. The command verifies the hashes of the two retained builds and the files to be deleted, then writes `pruned.json` beside the report before deleting payloads. It preserves logs, reports, sources, and undeclared files. `pruned.json` records the cleanup. Roll back using a retained build or backup. If the installed package or a build needed to reproduce an issue is listed, pin it before cleanup.
 
-## Thêm adapter engine
+## Add an engine adapter
 
-Adapter flat JSON là đường kiểm chứng tham chiếu: lưu bytes trong original/strings.json, chặn duplicate key/UTF-8 lỗi, trích text, chứng minh identity rebuild giống byte, rồi xuất bảng mới vào build/strings.vi.json. Khi có bản dịch, whitespace định dạng JSON có thể đổi; tập key và mọi value được đối chiếu. Nó **không đọc JSON lồng nhau RPG Maker**. Dùng `extract-engine <project> <engine> <source-directory>` với [định dạng đã hỗ trợ](../README.md#engine-workflow). Với Ren’Py, Godot và Unity, `original/engine/` giữ tệp đã chọn, SHA-256 và dấu vân tay corpus. `status` và `check` rà corpus và bản dịch trực tiếp, không cần mở lại asset hay gọi UnityPy. `build` và `rebuild` xác minh lại byte nguồn, đọc lại các vị trí đã chọn sau khi ghi, rồi đóng gói ZIP. ID và metadata nguồn của các project này cố định. Khai báo các adapter tích hợp và quy tắc QA của chúng trong [`scripts/adapters.mjs`](../scripts/adapters.mjs). Dùng lại cùng quy tắc token ở bước kiểm bản dịch và bước ghi file. Nếu lệnh trích xuất bị ngắt và để lại `.engine-extract-lock` cùng dữ liệu dở, xác nhận tiến trình đã dừng rồi trích lại vào project mới. Giữ nguyên thư mục cũ để đối chiếu nguồn và log.
+Use the flat JSON adapter as the reference for verification. It saves the source bytes in `original/strings.json`, rejects duplicate keys and invalid UTF-8, extracts text, verifies a byte-identical rebuild with unchanged text, then writes a new table to `build/strings.vi.json`. With translations applied, JSON formatting whitespace may change. The adapter verifies the set of keys and every value. For nested RPG Maker JSON and other [supported inputs](../README.md#engine-workflow), use `extract-engine <project> <engine> <source-directory>`. For Ren’Py, Godot, and Unity, `original/engine/` stores the selected files, SHA-256 hashes, and corpus fingerprint. `status` and `check` validate the corpus and translations directly without reopening assets or calling UnityPy. `build` and `rebuild` reverify the source bytes, read back the selected occurrences after writing, and then package the ZIP. The IDs and source metadata for these projects are fixed. Declare built-in adapters and their QA rules in [`scripts/adapters.mjs`](../scripts/adapters.mjs). Apply the same token rules when checking translations and writing files. If an interrupted extraction leaves an `.engine-extract-lock` and incomplete data, confirm that the process has stopped, then extract again into a new project. Keep the old directory for comparison with the source and logs.
 
-Cho engine khác, viết reader/writer nhỏ cho đúng format được quan sát, theo ENGINE.md:
+For other engines, write a small reader and writer for the observed format and document them in `ENGINE.md`.
 
-1. Sao lưu/hash toàn bộ file định thay; reader tạo corpus với vị trí, speaker/cảnh và thứ tự.
-2. Writer dùng corpus chưa đổi phải tái tạo byte gốc, hoặc kiểm tra decoded equality và giải thích các byte metadata khác. Lưu lệnh/hash/kết quả để phiên sau kiểm chứng được.
-3. Dùng `batch` và `finalize` chung. Với `adapter: null`, mở rộng corpus qua `append-batch` và chạy writer riêng đã ghi trong ENGINE.md.
-4. Writer đọc final.json, chỉ thay đúng vị trí, xuất vào build/, đọc lại để so với final và so sánh các trường ngoài text với nguồn. Giữ encoding, escape và code của engine.
-5. Thêm fixture round trip/QA của format vào tests/ rồi thử lô pilot trong game.
+1. Back up and hash every file that will change. The reader creates the corpus with locations, speakers, scenes, and order.
+2. With an unchanged corpus, the writer must reproduce the original bytes or verify decoded equality and explain any changed metadata bytes. Record commands, hashes, and results for later verification.
+3. Use the shared `batch` and `finalize` commands. With `adapter: null`, extend the corpus using `append-batch` and run the custom writer documented in `ENGINE.md`.
+4. The writer reads `final.json`, replaces only the intended occurrences, writes to `build/`, reads the result back to compare with `final.json`, and compares non-text fields with the source. Preserve the engine's encoding, escapes, and codes.
+5. Add round-trip and QA fixtures for the format to `tests/`, then test the pilot batch in the game.
 
-Các bước census, canary, rà thoại, fitting, native QA và patch được hướng dẫn trong [reference của skill](../.agents/skills/viet-hoa-game/references/translation-workflow.md). Dùng [công cụ hỗ trợ](tools.md) khi cần fitting hoặc giải nén ASAR.
+The [skill reference](../.agents/skills/viet-hoa-game/references/translation-workflow.md) covers source inventory, canary tests, dialogue review, fitting, in-game QA, and packaging. See the [tool guide](tools.md) for text fitting or ASAR extraction.

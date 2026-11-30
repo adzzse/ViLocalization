@@ -53,12 +53,12 @@ After `init`, extract text with `node scripts/workflow.mjs extract-engine <proje
 | `<engine>` | Supported input |
 | --- | --- |
 | `mv`, `mz` | The `www` directory for [RPG Maker MV](docs/tools.md#rpg-maker-mv), or the root containing `data/` and `js/` for [RPG Maker MZ](docs/tools.md#rpg-maker-mz). |
-| `wolf-rpg` | The extracted `Data` directory for [WOLF RPG](docs/tools.md#wolf-rpg-trên-windows) on Windows. |
+| `wolf-rpg` | The extracted `Data` directory for [WOLF RPG](docs/tools.md#wolf-rpg-on-windows) on Windows. |
 | `renpy` | Native [Ren’Py](docs/tools.md#renpy) translation templates in `game/tl/vi/`. |
 | `godot` | Selected text-format scenes and resources from a copy of the [Godot 4](docs/tools.md#godot-4) source project. |
 | `unity` | Flat UTF-8 JSON in selected TextAssets within [Unity](docs/tools.md#unity-textasset) `.assets` files. |
 
-Check the extraction scope and test a build in the engine before translating at scale. For other formats, use a [custom reader and writer](docs/workflow.md#thêm-adapter-engine) with the same corpus, batches, and QA.
+Check the extraction scope and test a build in the engine before translating at scale. For other formats, use a [custom reader and writer](docs/workflow.md#add-an-engine-adapter) with the same corpus, batches, and QA.
 
 ## Tools and documentation
 
@@ -71,7 +71,7 @@ The skill also covers source inventory and coverage, canary tests, scene-by-scen
 - `scripts/wolf_rpg.py` uses the pinned version of WolfTL. `scripts/engines/` contains readers and writers for Ren’Py, Godot, and Unity.
 
 - [Workflow, corpus schema, and engine adapters](docs/workflow.md)
-- [Keep rollback builds and clean up old previews](docs/workflow.md#dọn-bản-thử-cũ)
+- [Keep rollback builds and clean up old previews](docs/workflow.md#clean-up-old-previews)
 - [Using the tools](docs/tools.md)
 - [Sources, upstream changes, and licenses](docs/sources.md)
 
