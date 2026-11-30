@@ -1,98 +1,52 @@
-# Các mốc kiểm chứng bản dịch
+# Translation verification steps
 
-Thực hiện trong workspace ViLocalization, dùng corpus/E/ và cẩm nang của game.
-Đọc [docs/tools.md](../../../../docs/tools.md) khi cần công cụ fitting hoặc giải nén ASAR.
+Work in the ViLocalization workspace with the game's corpus, `E/` directory, and style guide. Use the [tool guide](../../../../docs/tools.md) for text fitting or ASAR extraction.
 
-## Census và nguồn
+## Source inventory and coverage
 
-Lập bảng màn hình/cảnh và nhánh hiển thị thuộc phạm vi. Truy từ nơi hiển thị về
-thoại, choice, UI, database, script/plugin, text runtime và ảnh. Ghi count theo vị trí
-xuất hiện, ID ổn định, hash nguồn, speaker/scene và các vùng chưa đọc được vào ENGINE.md.
-Đếm các dòng chưa dịch trong tổng số. Không gộp chỉ vì hai nhân vật nói cùng text.
+List the screens, scenes, and display paths in scope. Trace displayed text back to dialogue, choices, UI, databases, scripts or plugins, runtime text, and images. In `ENGINE.md`, record the count by occurrence, stable IDs, source hashes, speakers and scenes, and any areas the reader could not access. Include untranslated lines in the total. Keep identical text as separate occurrences when different characters say it.
 
-Tách rõ tổng đã phát hiện và tổng đã kiểm kê đầy đủ; `status` chỉ kiểm coverage của
-corpus hiện có, không chứng minh đã extract hết game. Mục bỏ qua cần vị trí và lý do
-như identifier, comment hoặc asset name; text chưa truy cập được vẫn là khoảng trống.
-Không dùng bộ lọc chữ Nhật làm census cho nguồn Anh/Hàn/Trung hoặc game nhiều ngôn ngữ.
+Report the number of discovered entries separately from the total for fully inventoried sources. `status` measures coverage of the current corpus. Verify extraction completeness against the source inventory. Record the location and reason for skipped entries, such as identifiers, comments, or asset names. Treat inaccessible text as a gap. Use inventory rules appropriate to every source language. A Japanese-character filter alone misses text in English, Korean, Chinese, and multilingual games.
 
-## Canary theo đường nạp chữ
+## Canary tests for each text-loading path
 
-Sau identity round trip, đổi thử một mục dễ nhận ra cho mỗi đường game đọc chữ,
-kể cả đường phát hiện khi mở rộng pilot. Chọn mục có biến hoặc markup nếu nguồn có.
-Đọc ngược bản dựng và đối chiếu với loader để xác nhận đúng trường, khóa hoặc chỉ số,
-ô ngôn ngữ nếu có và token. Ghi kết quả theo từng đường trước khi dịch hàng loạt.
-Nếu việc chạy game nằm trong yêu cầu hiện tại, thử hiển thị và thay biến trên bản sao,
-rồi khôi phục và đối chiếu hash. Nếu chỉ kiểm tra tĩnh, ghi playtest còn chờ và tiếp
-tục các phần độc lập.
+After verifying an identity round trip, change one recognizable entry for each way the game loads text, including paths discovered while expanding the pilot. Choose an entry with variables or markup if the source contains them. Read back the build and check it against the loader to confirm the field, key or index, language slot if applicable, and tokens. Record results for each path before translating at scale. If running the game is part of the current request, test display and variable substitution on a copy. Then restore the files and verify their hashes. If verification was static, record the pending playtest and continue work that does not depend on it.
 
-## Kiểm font trước khi dịch hàng loạt
+## Font checks before bulk translation
 
-1. Xác định font thực tế của thoại, tên nhân vật và UI theo style/cấu hình của locale
-   tiếng Việt. Ghi đường dẫn file hoặc tên asset và chuỗi fallback vào `ENGINE.md`.
-2. Đối chiếu `cmap` với bảng chữ Việt dựng sẵn (NFC, cả hoa/thường và Đ/đ) và các
-   ký tự hiển thị lấy từ corpus, gồm cả phần giữ nguyên. Bỏ token điều khiển theo
-   engine. Với font atlas, đối chiếu bảng glyph của asset. Ghi mã còn thiếu theo
-   từng vùng và xác nhận font hoặc fallback nào cung cấp chúng trước khi dịch rộng.
-3. Nếu game có ô nhập tên hoặc nhận text runtime, thử cùng một chuỗi có dấu ở
-   dạng NFC và Unicode tổ hợp (NFD) qua đường nhập hoặc nạp tương ứng. Ghi kết quả
-   vào `ENGINE.md`. Nếu chỉ kiểm tra tĩnh, ghi phần thử trong game còn chờ.
+1. Identify the active fonts for dialogue, character names, and UI from the Vietnamese locale's styles or settings. Record file paths or asset names and the fallback chain in `ENGINE.md`.
+2. Check the `cmap` against precomposed Vietnamese characters in NFC, including uppercase, lowercase, Đ, and đ, plus visible characters from the corpus, including text kept unchanged. Exclude engine control tokens. For a font atlas, check the asset's glyph table. Record missing code points by display area and confirm which font or fallback covers them before translating at scale.
+3. If the game accepts names or other runtime text, send the same accented string in NFC and decomposed Unicode (NFD) through the relevant input or loading path. Record the results in `ENGINE.md`. If verification was static, record the pending in-game test.
 
-## Context và rà thoại
+## Context and dialogue review
 
-Lấy speaker từ nameplate/event/face code có bằng chứng; giữ unknown nếu chưa rõ.
-Giữ scene, người nghe, alias và thời điểm lộ danh tính. Ghi bối cảnh và hồ sơ vào
-`research_story.md` và `character_bible.md`. Ghi từng cặp quan hệ và xưng hô vào
-`relationships.md`, kèm ID hoặc cảnh. `STYLE_GUIDE.md` giữ quy ước chung và
-`glossary.tsv` giữ thuật ngữ.
+Identify speakers from nameplates, events, or face codes when there is evidence. Keep the speaker marked as unknown when uncertain. Preserve scenes, addressees, aliases, and when identities are revealed. Record story context and character profiles in `research_story.md` and `character_bible.md`. Record relationships and forms of address for each pair in `relationships.md`, with IDs or scenes as evidence. Use `STYLE_GUIDE.md` for general conventions and `glossary.tsv` for terminology.
 
-Nếu người dùng cung cấp phần game trước/bản dịch tham khảo, giữ nguồn đó read-only.
-Chỉ tái dùng khi text gốc, speaker và ngữ cảnh khớp; giải quyết thuật ngữ mâu thuẫn
-trong glossary trước khi dịch. Chưa có quyết định thì ghi followups.md.
+Keep a previous game installment or reference translation supplied by the user read-only. Reuse it only when the original text, speaker, and context match. Resolve terminology conflicts in the glossary before translating. Record unresolved items in `followups.md`.
 
-Dịch một mạch hội thoại, đọc thoại và phụ đề tiếng Việt theo thứ tự cảnh để rà cách
-đáp, nhịp, xưng hô và giọng nhân vật. Đối chiếu từng câu với nguồn để giữ nghĩa,
-độ mơ hồ và cảm xúc. Xác minh các mục giống nguyên văn trước khi chốt.
-Giữ thói quen nói/tiếng cười có bằng chứng; không áp lối viết tiếng Anh hoặc chuyển
-âm tiếng Nhật thành quy tắc toàn cục cho tiếng Việt. Đọc lân cận hai bên khi cảnh bị chia lô.
+Translate dialogue as a continuous exchange. Read Vietnamese dialogue and subtitles in scene order to check responses, pacing, forms of address, and character voice. Compare each line with the original to preserve meaning, ambiguity, and emotion. Verify entries left identical to the original before finalizing. Keep speech habits and laughter that the source supports. Choose Vietnamese wording for the context and treat English writing conventions and Japanese transliterations case by case. Read neighboring entries on both sides of a batch boundary when a scene is split.
 
-Đối chiếu thuật ngữ theo glossary. So số lượng, điều kiện hoàn thành và tên vật phẩm
-giữa nhiệm vụ, UI và thoại liên quan. Nếu các nguồn mâu thuẫn, giữ thông tin của
-từng dòng và ghi ID vào followups.md để xác minh. Ghi lô hoặc cảnh đã rà trong PROGRESS.md.
+Check terminology against the glossary. Compare quantities, completion conditions, and item names between related quests, UI, and dialogue. If sources disagree, preserve each line's information and record its ID in `followups.md` for verification. Record reviewed batches or scenes in `PROGRESS.md`.
 
-## Fitting theo renderer
+## Text fitting in the renderer
 
-Xác định hộp cố định, cuộn, phân trang hay tự co giãn. Đo width và số hàng cùng lúc,
-riêng cho tiêu đề/body/icon/dynamic values; đo chuỗi sau thay biến và font dấu Việt.
-Giảm width có thể làm vượt chiều cao. Khi không vừa, rút gọn câu có kiểm nghĩa,
-phân trang hoặc sửa đúng widget theo phạm vi đã cho phép.
+Determine whether the container is fixed, scrollable, paginated, or resizable. Measure width and line count together for titles, body text, icons, and dynamic values. Measure strings after variable substitution and with the Vietnamese font. Reducing the width may make the text too tall. If the text does not fit, shorten it while checking the meaning, paginate it, or adjust the appropriate widget within the approved scope.
 
-Fitter cell-width chỉ tạo đề xuất ngắt dòng; dùng NFC, mask token đúng engine và
-kiểm QA lại trước khi đưa revision vào E/. Chỉ thay xuống dòng khi renderer cho phép
-và qa.json/ENGINE.md đã ghi quy tắc đó. Bản vừa số cell chưa chứng minh vừa pixel.
+Use the cell-width fitter to suggest line breaks. Use NFC, mask the engine's tokens, and rerun QA before adding a revision to `E/`. Change line breaks only when the renderer allows it and the rule is documented in `qa.json` and `ENGINE.md`. Check actual pixel fit in the renderer separately.
 
-## Native QA, patch và tiếp tục
+## In-game QA, packaging, and resuming
 
-Nếu renderer nạp được riêng file thay đổi, thử font, fitting và biến trên các file
-đó trước khi đóng gói. Chọn phép smoke test bản đóng gói theo diff. Với UI/database, mở màn hình dùng dữ
-liệu đã sửa. Với thoại, thử kích hoạt cảnh, thay biến và lưu/tải liên quan.
-Ghi cảnh/build/hash đã thử, fixture tổng hợp và phần chưa thử; không gộp độ phủ text,
-độ phủ layout và tiến độ chơi thành một phần trăm duy nhất.
+If the renderer can load the changed files individually, test fonts, fitting, and variables on those files before packaging. Choose smoke tests for the packaged build based on the diff. For UI or database changes, open screens that use the edited data. For dialogue, trigger the affected scenes and test variable substitution and relevant save/load behavior. Record the scenes, build, and hash tested, along with synthetic fixtures used and what remains untested. Report text coverage, layout coverage, and play progress separately.
 
-Patch chỉ lấy allowlist file runtime đã đổi, kèm hướng dẫn phiên bản/cài/rollback.
-Mở lại archive để kiểm tên file, CRC/hash và loại workspace, API key, game gốc,
-logs, saves, test fixture. Thử cài/khôi phục trên bản sao khớp phiên bản khi được yêu cầu.
-Đừng đưa spoiler vào commit/release note. Publish vẫn theo yêu cầu riêng.
+Package only allowlisted runtime files that changed, with the supported version and instructions for installation and rollback. Reopen the archive to check file names and CRCs or hashes. Ensure the package excludes the workspace, API keys, the original game, logs, saves, and test fixtures. Test installation and restoration on a copy of the matching game version when requested. Keep spoilers out of commit messages and release notes. Publish only when requested separately.
 
-Lưu milestone vào PROGRESS.md với hash nguồn và cẩm nang, lô hoặc file đang làm,
-canary, ID còn vướng và lô hoặc cảnh cần xử lý tiếp. Khi bàn giao, báo riêng bốn mục sau:
+Record the milestone in `PROGRESS.md` with source and style guide hashes, the current batch or file, canary results, unresolved IDs, and the next batch or scene. Report these four items separately at handoff.
 
-- **Đã dịch trong corpus** — số vị trí đã dịch trên tổng số, đếm từ file thật.
-- **Đã rà ngôn ngữ** — lô hoặc cảnh đã đối chiếu nguyên văn và phần còn chờ.
-- **Đã playtest** — bản dựng và màn hình hoặc cảnh đã thử. Nếu mới kiểm tra tĩnh, ghi playtest còn chờ.
-- **Nguồn chữ còn ngoài gói hoặc chưa kiểm kê** — vị trí hoặc nhóm nguồn và lý do.
+- **Translated in the corpus** — translated occurrences out of the total, counted from the files.
+- **Language reviewed** — batches or scenes checked against the original and those still pending.
+- **Playtested** — the build and screens or scenes tested. If verification was static, record the pending playtest.
+- **Text sources outside the package or still awaiting inventory** — the locations or source groups and the reason.
 
-Chỉ dùng nhãn **dịch toàn bộ** khi census bao phủ phạm vi người dùng yêu cầu và
-mọi vị trí thuộc phạm vi đó đã dịch.
+Use **fully translated** only when the source inventory covers the requested scope and every occurrence in that scope has been translated.
 
-Khi resume, đối chiếu nguồn, guidance và output; nguồn/cẩm nang đổi thì rà phần ảnh
-hưởng, không tái dùng kết quả cũ chỉ vì tên file hoặc câu chữ giống nhau.
+When resuming, compare the source, guidance, and output. If the source or style guide changed, review the affected text again. Verify that prior results still apply before reusing them, even if file names or strings match.

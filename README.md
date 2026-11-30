@@ -1,29 +1,34 @@
 # ViLocalization
 
-Workspace để dịch game từ ngôn ngữ khác sang tiếng Việt cùng coding agent. Mỗi game có cẩm nang xưng hô, hồ sơ nhân vật, thuật ngữ, các lô dịch và QA riêng. Mặc định dịch trực tiếp bằng agent đang dùng, không cần thêm API key. Các công cụ chia lô, QA, fitting và giải nén được quản lý ngay trong repo.
+[Tiếng Việt](README.vi.md)
 
-Luồng **khảo sát → chuẩn bị nguồn → duyệt spec → research → cẩm nang → lô thử → dịch → QA → rebuild → playtest → patch**.
+ViLocalization is a workspace for translating games into Vietnamese with a coding agent. Each game has its own style guide, conventions for forms of address, character profiles, glossary, translation batches, and QA checks. Your current agent translates directly by default, so no additional API key is required. The repository includes tools for batching, QA, text fitting, and extraction.
 
-## Cài đặt
+The workflow moves from **survey and source preparation → spec approval → research and style guide → pilot → translation → QA → rebuild → playtest → patch**.
+
+## Setup
 
 - **Node.js 22+**
-- **Python 3.10+** để đóng gói ZIP, dùng fitting, ASAR hoặc WOLF RPG
+- **Python 3.10+** for ZIP packaging, text fitting, ASAR, or WOLF RPG
 
-Tải repo rồi mở thư mục `ViLocalization`  :
+Clone the repository and open the `ViLocalization` directory.
+
 ```powershell
 git clone https://github.com/adzzse/ViLocalization.git
 cd ViLocalization
 ```
-Workflow lõi chạy với Node và Python có sẵn. Tuyến Unity `.assets` cần cài riêng UnityPy theo [hướng dẫn Unity](docs/tools.md#unity-textasset). Đường dịch mặc định dùng trực tiếp agent, không yêu cầu API key riêng.
 
-## Bắt đầu game đầu tiên
+The core workflow runs with Node.js and Python. For Unity `.assets` files, install UnityPy separately using the [Unity instructions](docs/tools.md#unity-textasset).
 
-Mở project /ViLocalization rồi gửi:
+## Localize your first game
+
+Open the ViLocalization project in your coding agent and send this prompt.
+
 ```text
-Dùng $viet-hoa-game để Việt hóa game <tên + phiên bản> từ <ngôn ngữ> <đường dẫn>.
+Use $viet-hoa-game to localize <game name and version> from <source language> into Vietnamese. Game files: <path>.
 ```
 
-Skill nằm tại `.agents/skills/viet-hoa-game/SKILL.md`, theo [vị trí skill riêng của repo trong tài liệu OpenAI](https://learn.chatgpt.com/docs/build-skills#where-codex-loads-local-skills). Nếu chưa thấy skill, mở chat mới tại repo hoặc yêu cầu agent đọc trực tiếp file đó. Đường thủ công để thử với bảng JSON phẳng:
+The [localization skill](.agents/skills/viet-hoa-game/SKILL.md) is stored in the [repository-local skill directory that Codex reads](https://learn.chatgpt.com/docs/build-skills#where-codex-loads-local-skills). If the skill is missing from the list, start a new chat from the repository or ask the agent to read the file directly. To try the workflow manually with a flat JSON string table, run the following commands.
 
 ```powershell
 node scripts/workflow.mjs init my-game en
@@ -32,47 +37,47 @@ node scripts/workflow.mjs batch projects/my-game
 node scripts/workflow.mjs status projects/my-game
 ```
 
-Điền research/cẩm nang trước khi dịch. Với dữ liệu demo, có thể dùng bản dịch mẫu:
+Complete the research notes and style guide before translating. For the demo data, build with the sample translation.
 
 ```powershell
 Copy-Item examples/flat-json/b001_text.part01.jsonl projects/my-game/E/
 node scripts/workflow.mjs build projects/my-game
 ```
 
-Kết quả ở `projects/my-game/build/strings.vi.json`; nguồn trong `original/` không bị thay. `en` trong corpus là tên trường kế thừa của VH, chứa nguyên văn ngôn ngữ nguồn bất kỳ. Thay `en` ở lệnh init bằng `ja`, `ko`, `zh-CN`… theo game.
+The output is `projects/my-game/build/strings.vi.json`. The source remains intact in `original/`. The corpus field `en` inherits its name from VH and holds the original text in any source language. Set the source language in the `init` command to match the game, such as `ja`, `ko`, or `zh-CN`.
 
-## Workflow theo engine
+## Engine workflow
 
-Sau `init`, trích xuất bằng `node scripts/workflow.mjs extract-engine <project> <engine> <source-directory>`. Chạy `batch`, duyệt spec và dịch trong `E/`, rồi dùng `build` để kiểm QA, dựng lại và tạo ZIP trong `build/preview-r<N>/`.
+After `init`, extract text with `node scripts/workflow.mjs extract-engine <project> <engine> <source-directory>`. Run `batch`, approve the spec, and translate in `E/`. Then run `build` to check QA, rebuild the output, and create a ZIP in `build/preview-r<N>/`.
 
-| `<engine>` | Đầu vào đã hỗ trợ |
+| `<engine>` | Supported input |
 | --- | --- |
-| `mv`, `mz` | Thư mục `www` của [RPG Maker MV](docs/tools.md#rpg-maker-mv) hoặc root chứa `data/`, `js/` của [RPG Maker MZ](docs/tools.md#rpg-maker-mz). |
-| `wolf-rpg` | [WOLF RPG](docs/tools.md#wolf-rpg-trên-windows). Thư mục `Data` đã giải nén trên Windows. |
-| `renpy` | [Ren’Py](docs/tools.md#renpy). Template native trong `game/tl/vi/`. |
-| `godot` | [Godot 4](docs/tools.md#godot-4). Scene/resource text đã chọn trong bản sao project nguồn. |
-| `unity` | [Unity](docs/tools.md#unity-textasset). JSON phẳng UTF-8 trong TextAsset đã chọn của tệp `.assets`. |
+| `mv`, `mz` | The `www` directory for [RPG Maker MV](docs/tools.md#rpg-maker-mv), or the root containing `data/` and `js/` for [RPG Maker MZ](docs/tools.md#rpg-maker-mz). |
+| `wolf-rpg` | The extracted `Data` directory for [WOLF RPG](docs/tools.md#wolf-rpg-trên-windows) on Windows. |
+| `renpy` | Native [Ren’Py](docs/tools.md#renpy) translation templates in `game/tl/vi/`. |
+| `godot` | Selected text-format scenes and resources from a copy of the [Godot 4](docs/tools.md#godot-4) source project. |
+| `unity` | Flat UTF-8 JSON in selected TextAssets within [Unity](docs/tools.md#unity-textasset) `.assets` files. |
 
-Đối chiếu phạm vi và thử bản dựng trong engine trước khi dịch hàng loạt. Với định dạng khác, dùng [reader/writer riêng](docs/workflow.md#thêm-adapter-engine) và giữ chung corpus, batch, QA.
+Check the extraction scope and test a build in the engine before translating at scale. For other formats, use a [custom reader and writer](docs/workflow.md#thêm-adapter-engine) with the same corpus, batches, and QA.
 
-## Công cụ hỗ trợ
+## Tools and documentation
 
-Các công cụ nằm trong `vendor/`, kèm license và SHA256 ở `sources.lock.json` để đối chiếu file local.
+`vendor/` contains the bundled tools and their licenses. Refer to `sources.lock.json` for SHA-256 hashes to verify local files.
 
-Skill hiện tại dùng thêm census/coverage, canary, rà thoại theo cảnh, fitting, kiểm tra save/load và kiểm chứng patch. Các công cụ hỗ trợ:
+The skill also covers source inventory and coverage, canary tests, scene-by-scene dialogue review, text fitting, save/load checks, and patch verification. The repository provides the following tools.
 
-- `scripts/fit_text.py`: gợi ý ngắt dòng theo width/số hàng, không sửa file đầu vào.
-- `vendor/asar/unpack_asar.py`: giải nén ASAR offline ra thư mục mới, giữ archive nguồn.
-- `scripts/wolf_rpg.py` dùng WolfTL đã ghim phiên bản. `scripts/engines/` chứa reader/writer Ren’Py, Godot và Unity.
+- `scripts/fit_text.py` suggests line breaks for a given width and line count while leaving the input file intact.
+- `vendor/asar/unpack_asar.py` extracts an ASAR archive offline to a new directory and preserves the original archive.
+- `scripts/wolf_rpg.py` uses the pinned version of WolfTL. `scripts/engines/` contains readers and writers for Ren’Py, Godot, and Unity.
 
-- [Workflow, schema và adapter engine](docs/workflow.md)
-- [Giữ bản rollback và dọn preview cũ](docs/workflow.md#dọn-bản-thử-cũ)
-- [Dùng các công cụ hỗ trợ](docs/tools.md)
-- [Nguồn, thay đổi so với upstream và license](docs/sources.md)
+- [Workflow, corpus schema, and engine adapters](docs/workflow.md)
+- [Keep rollback builds and clean up old previews](docs/workflow.md#dọn-bản-thử-cũ)
+- [Using the tools](docs/tools.md)
+- [Sources, upstream changes, and licenses](docs/sources.md)
 
-## Bàn giao và tiếp tục bản dịch
+## Hand off or resume a translation
 
-- **Clone repo chỉ nhận workflow, không nhận bản dịch đang làm.** Muốn người khác tiếp tục, gửi riêng toàn bộ `projects/<slug>/`, gồm nguồn, bản dịch trong `E/`, cẩm nang và tiến độ; giữ backup độc lập của thư mục này.
-- Người nhận cần đúng phiên bản game và cập nhật đường dẫn theo máy mình. Mở repo, chỉ rõ thư mục project cần tiếp tục và yêu cầu dùng `$viet-hoa-game`.
-- `tools/` bị Git bỏ qua; bàn giao riêng công cụ bổ sung cần cho game nếu có, kèm hướng dẫn và license tương ứng. Giữ `.agents/`, `vendor/` và các license đi kèm khi chia sẻ repo.
-- Không gửi cấu hình cá nhân hay API key. Kiểm tra kết quả trong `build/` và backup file game trước khi cài bản Việt hóa.
+- A Git clone contains the workflow. To hand off a translation, share the complete `projects/<slug>/` directory separately, including the source files, translations in `E/`, style guide, and progress notes. Keep an independent backup of that directory.
+- The recipient needs the matching game version and should update paths for their machine. Open the repository and give `$viet-hoa-game` the path to the project to resume.
+- Git ignores `tools/`. Share any additional tools the game needs separately, along with their instructions and licenses. Include `.agents/`, `vendor/`, and their licenses when sharing the repository.
+- Keep personal configurations and API keys private. Review the output in `build/` and back up the game files before installing the Vietnamese patch.
