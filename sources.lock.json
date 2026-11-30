@@ -21,12 +21,6 @@
         "sha256": "6bc2a9962d4675df6030793664c94627a50a7ebdd24b0baf290328747f62b93b"
       },
       {
-        "local": "vendor/text-fitting/test_layout.py",
-        "modified": false,
-        "upstream_sha256": "792b2965f42895b13618985fdbd561b02dfa144e6f2a4b2ea9bb3b4067261f03",
-        "sha256": "792b2965f42895b13618985fdbd561b02dfa144e6f2a4b2ea9bb3b4067261f03"
-      },
-      {
         "local": "vendor/asar/unpack_asar.py",
         "modified": true,
         "upstream_sha256": "cd937361e7443b936d58c5975084c960e9dc91448c5c98b6fd302955a542c598",

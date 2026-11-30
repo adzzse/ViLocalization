@@ -223,6 +223,8 @@ After translation, `build` creates `game/tl/vi/game_translation.rpy` in the patc
 
 ## Verification and updates
 
+The test suite is kept locally. To run the tests in a fresh clone, copy your local `tests/` directory and `vendor/text-fitting/test_layout.py` into the same paths. Add `/tests/` and `/vendor/text-fitting/test_layout.py` to the clone's `.git/info/exclude`. The demo runs directly with `npm run demo`.
+
 ```powershell
 npm run check:sources
 npm run test:tools
