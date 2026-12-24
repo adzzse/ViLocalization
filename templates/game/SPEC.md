@@ -14,5 +14,20 @@
 - **Cách đưa tiếng Việt vào game** — \<thêm ô Tiếng Việt, thay ô nào, hoặc cần thử thêm>
 - **Lý do và ảnh hưởng** — \<game hỗ trợ thêm ô đến đâu, ngôn ngữ nào bị thay, ảnh hưởng UI và lưu/tải cần kiểm tra>
 
+## Các nội dung cần người dùng quyết định
 
-**Điểm cần chốt trước khi dịch** — \<quyết định của người dùng hoặc phép thử còn thiếu>
+Ghi từ một câu hỏi trở lên. Với mỗi câu, giải thích vì sao cần quyết định, đưa ít nhất hai lựa chọn có ký hiệu a, b, c… và ghi lựa chọn do người dùng duyệt. Thêm câu hỏi theo phạm vi của game.
+
+### Có thêm tùy chọn Tiếng Việt vào Preferences không?
+
+- **Vì sao cần quyết định** — Việc thêm tùy chọn thay đổi giao diện. Nếu được duyệt, người chơi có thể tự chọn Tiếng Việt trong Preferences. Ghi cơ chế kích hoạt đề xuất trong mục ô ngôn ngữ.
+- **a. Có** — Thêm tùy chọn Tiếng Việt vào Preferences theo cách đã mô tả trong spec.
+- **b. Không** — Giữ Preferences hiện tại. Nếu cần cách kích hoạt khác, trình phương án đó để người dùng duyệt.
+- **Lựa chọn đã duyệt** — \<chờ người dùng chọn>
+
+### Có cho phép agent playtest sau khi dịch xong toàn bộ phạm vi đã duyệt không?
+
+- **Vì sao cần quyết định** — Playtest mở game trên bản sao để xác minh hiển thị và hành vi thực tế. Kiểm tra tĩnh và đóng gói vẫn thực hiện được nếu chọn Không.
+- **a. Có** — Agent được playtest trên bản sao sau khi kiểm kê đủ và dịch xong toàn bộ nội dung trong phạm vi đã duyệt.
+- **b. Không** — Agent thực hiện QA tĩnh, kiểm tra gói và ghi nhận rằng playtest chưa được thực hiện.
+- **Lựa chọn đã duyệt** — \<chờ người dùng chọn>

@@ -10,13 +10,13 @@ Report the number of discovered entries separately from the total for fully inve
 
 ## Canary tests for each text-loading path
 
-After verifying an identity round trip, change one recognizable entry for each way the game loads text, including paths discovered while expanding the pilot. Choose an entry with variables or markup if the source contains them. Read back the build and check it against the loader to confirm the field, key or index, language slot if applicable, and tokens. Record results for each path before translating at scale. If running the game is part of the current request, test display and variable substitution on a copy. Then restore the files and verify their hashes. If verification was static, record the pending playtest and continue work that does not depend on it.
+After verifying an identity round trip, change one recognizable entry for each way the game loads text, including paths discovered while expanding the pilot. Choose an entry with variables or markup if the source contains them. Read back the build and check it against the loader to confirm the field, key or index, language slot if applicable, and tokens. Record results for each path before translating at scale. Keep the game closed for pilot verification. Record display and variable substitution checks to revisit at the approved playtest milestone.
 
 ## Font checks before bulk translation
 
 1. Identify the active fonts for dialogue, character names, and UI from the Vietnamese locale's styles or settings. Record file paths or asset names and the fallback chain in `ENGINE.md`.
 2. Check the `cmap` against precomposed Vietnamese characters in NFC, including uppercase, lowercase, Đ, and đ, plus visible characters from the corpus, including text kept unchanged. Exclude engine control tokens. For a font atlas, check the asset's glyph table. Record missing code points by display area and confirm which font or fallback covers them before translating at scale.
-3. If the game accepts names or other runtime text, send the same accented string in NFC and decomposed Unicode (NFD) through the relevant input or loading path. Record the results in `ENGINE.md`. If verification was static, record the pending in-game test.
+3. If the game accepts names or other runtime text, prepare the same accented string in NFC and decomposed Unicode (NFD) and document it in `ENGINE.md`. Send the strings through the in-game input or loading path only at the approved playtest milestone.
 
 ## Context and dialogue review
 
@@ -32,19 +32,19 @@ Check terminology against the glossary. Compare quantities, completion condition
 
 Determine whether the container is fixed, scrollable, paginated, or resizable. Measure width and line count together for titles, body text, icons, and dynamic values. Measure strings after variable substitution and with the Vietnamese font. Reducing the width may make the text too tall. If the text does not fit, shorten it while checking the meaning, paginate it, or adjust the appropriate widget within the approved scope.
 
-Use the cell-width fitter to suggest line breaks. Use NFC, mask the engine's tokens, and rerun QA before adding a revision to `E/`. Change line breaks only when the renderer allows it and the rule is documented in `qa.json` and `ENGINE.md`. Check actual pixel fit in the renderer separately.
+Use the cell-width fitter to suggest line breaks. Use NFC, mask the engine's tokens, and rerun QA before adding a revision to `E/`. Change line breaks only when the renderer allows it and the rule is documented in `qa.json` and `ENGINE.md`. Verify actual pixel fit in the game at the approved playtest milestone.
 
 ## In-game QA, packaging, and resuming
 
-If the renderer can load the changed files individually, test fonts, fitting, and variables on those files before packaging. Choose smoke tests for the packaged build based on the diff. For UI or database changes, open screens that use the edited data. For dialogue, trigger the affected scenes and test variable substitution and relevant save/load behavior. Record the scenes, build, and hash tested, along with synthetic fixtures used and what remains untested. Report text coverage, layout coverage, and play progress separately.
+Playtest only after every occurrence in the fully inventoried, approved scope is translated and the user has selected Yes in `SPEC.md`. This also applies to automated smoke tests and individual screen checks that open the game. If the user chose No or the choice is pending, use static QA and package verification and record that playtesting was not run. Choose approved playtests for the packaged build based on the diff, including fonts, fitting, and variables. For UI or database changes, open screens that use the edited data. For dialogue, trigger the affected scenes and test variable substitution and relevant save/load behavior. Record the scenes, build, and hash tested, along with synthetic fixtures used and what remains untested. Report text coverage, layout coverage, and play progress separately.
 
-Package only allowlisted runtime files that changed, with the supported version and instructions for installation and rollback. Reopen the archive to check file names and CRCs or hashes. Ensure the package excludes the workspace, API keys, the original game, logs, saves, and test fixtures. Test installation and restoration on a copy of the matching game version when requested. Keep spoilers out of commit messages and release notes. Publish only when requested separately.
+Package only allowlisted runtime files that changed, with the supported version and instructions for installation and rollback. Reopen the archive to check file names and CRCs or hashes. Ensure the package excludes the workspace, API keys, the original game, logs, saves, and test fixtures. During approved playtesting, test installation and restoration on a copy of the matching game version. Keep spoilers out of commit messages and release notes. Publish only when requested separately.
 
 Record the milestone in `PROGRESS.md` with source and style guide hashes, the current batch or file, canary results, unresolved IDs, and the next batch or scene. Report these four items separately at handoff.
 
 - **Translated in the corpus** — translated occurrences out of the total, counted from the files.
 - **Language reviewed** — batches or scenes checked against the original and those still pending.
-- **Playtested** — the build and screens or scenes tested. If verification was static, record the pending playtest.
+- **Playtested** — the build and screens or scenes tested. If verification was static, record whether playtesting was declined or remains pending.
 - **Text sources outside the package or still awaiting inventory** — the locations or source groups and the reason.
 
 Use **fully translated** only when the source inventory covers the requested scope and every occurrence in that scope has been translated.

@@ -8,14 +8,14 @@ Create a project with `node scripts/workflow.mjs init <slug> <source-language>`.
 | --- | --- | --- |
 | Survey and spec | Identify the engine, text sources, and language slots | `SPEC.md` records the scope, feasibility, locale strategy, and translation steps |
 | Extract | Assign each occurrence its own corpus ID and verify that the reader and writer round-trip the text | Record source hashes. Verify byte identity or document why the decoded result is equivalent |
-| Approve the spec | Share the spec and a source dialogue transcript when available | The user approves the scope and implementation approach before pilot translation |
+| Approve the spec | Share the spec and a source dialogue transcript when available | The user approves the scope and answers the decisions in `SPEC.md` before pilot translation |
 | Research | Read the game text, consult sources, and verify characters and relationships | Character profiles and `relationships.md` record evidence and open questions |
 | Style guide | Document forms of address in both directions, tone, terminology, and proper names | Complete `STYLE_GUIDE.md` for the game |
-| Pilot | Use one continuous scene and UI text with variables or markup. [Build, test, and roll back on a copy](#pilot-and-revision-verification) | Verify tokens and check that fonts and layout are acceptable before bulk translation |
+| Pilot | Use one continuous scene and UI text with variables or markup. [Verify the pilot statically](#pilot-and-revision-verification) | Verify readback, tokens, and font coverage before bulk translation. Record layout cases for later verification |
 | Translate | Read by scene, preserve source lines, and write JSONL by batch | Each ID has a translation. Record open questions in `followups.md` |
-| QA | Review meaning by scene and check text rendering and layout in the areas that changed | Record the reviewed material and display cases tested |
+| QA | Review meaning by scene and run static text and package checks | Record the reviewed material and any display checks awaiting playtest |
 | Build | Run `build` or run `finalize` followed by a custom writer | Structural QA passes, readback matches the final translations, and files outside scope are unchanged |
-| Playtest and patch | Test UI, dialogue, save/load, and subtitles, and prepare rollback | Record tested scenes, original hashes, patch files, and remaining limitations |
+| Playtest and patch | If the user chose Yes in `SPEC.md`, test UI, dialogue, save/load, and subtitles on a copy after all approved content is translated | Record the playtest result or that it was skipped, plus original hashes, patch files, and rollback instructions |
 
 Install or release only within the current request. Keep the game closed while replacing files and store backups outside the patch directory. Include only changed files and installation and restoration instructions in the patch. State the compatible game version.
 
@@ -23,7 +23,9 @@ Install or release only within the current request. Keep the game closed while r
 
 `init` copies the [spec template](../templates/game/SPEC.md) into `SPEC.md`. For a new game or when expanding the scope, prepare the source and share `SPEC.md` with `dialogue.source.txt` if dialogue is available. If the game only has other types of text, share the list of source batches. Document any text you could not extract and why.
 
-Wait for the user to approve the submitted spec before translating the pilot or writing translations to `E/`. Record the date, approved scope, and language slot in `PROGRESS.md`. Reuse that approval when resuming within the approved scope. If the scope or language-slot strategy changes, share an updated spec before translating the affected material.
+Wait for the user to approve the submitted spec before translating the pilot or writing translations to `E/`. Record the date, approved scope, language slot, and user decisions in `PROGRESS.md`. Reuse those decisions within the approved scope. Share an updated spec for approval before implementing changes to the approved scope, locale strategy, or user decisions.
+
+Include a user decisions section in every spec. Ask one or more questions, explain why each decision matters, and give at least two lettered options per question. Record the user's choices in the spec. Ask whether the agent may playtest after translation is complete, with explicit Yes and No options. If a Vietnamese option in Preferences is proposed, ask for explicit approval of that UI change. Approval of a Vietnamese locale alone does not authorize adding the Preferences option.
 
 Propose adding a Vietnamese language slot when the engine supports extending its locales. If reusing an existing slot, document which one will be replaced and the effects on other languages, the UI, and save/load. Record open questions and the small tests needed to resolve them. Keep detailed commands, hashes, and evidence in `ENGINE.md` and track progress in `PROGRESS.md`.
 
@@ -97,9 +99,10 @@ Before pausing, update `PROGRESS.md` with the current batch, next step, verified
 
 For adapters that export ZIP files through the shared CLI, `build` and `rebuild` create a new revision in `build/preview-r<N>/` after successfully writing, reading back, and checking the ZIP. Use the path returned by the command. The directory contains `patch.zip`, the snapshot of `final.json` used to build it, and `build-report.json` with SHA-256 hashes for both. A failed build leaves previous revisions intact.
 
-1. Test a small slice before bulk translation. Get the SHA-256 hash of the exact ZIP you will install and compare it with `build-report.json`. In PowerShell, you can run `Get-FileHash -Algorithm SHA256 -LiteralPath 'projects/my-game/build/preview-r1/patch.zip'`.
-2. Use a copy of the matching game version. Back up the files to be replaced, install the package, and test the changed dialogue, variables, tags, fonts, and layout as applicable. Test save/load if the changes may affect saves or locale loading. Restore the backed-up files and reopen the copy to verify rollback.
-3. Write `verification.json` next to `build-report.json`. Use `pass` if the recorded tests pass or `fail` if you find a problem. Record the scope, anything untested, and any errors. Update `PROGRESS.md` with the revision and evidence paths.
+1. Verify a small pilot statically before bulk translation. Read back the output, check IDs and tokens, confirm font coverage from the font files, and list visual checks for later. Keep the game closed during pilot QA.
+2. The agent may playtest only after the source inventory covers the approved scope, every occurrence in that scope is translated, and the user has selected Yes for playtesting in `SPEC.md`. This applies to manual tests, automated smoke tests, and opening the game to verify a screen or a save. If the choice is No or pending, continue static QA and packaging and record that playtesting was not run.
+3. For an approved playtest, compare the exact patch hash with `build-report.json` before installing on a copy of the matching game version. In PowerShell, use `Get-FileHash -Algorithm SHA256 -LiteralPath 'projects/my-game/build/preview-r1/patch.zip'`. Back up the files to be replaced and verify the changed dialogue, variables, tags, fonts, and layout. Test save/load if affected. Restore the backed-up files and reopen the copy to verify rollback.
+4. After playtesting, write `verification.json` next to `build-report.json`. Use `pass` or `fail` for the tests actually run. Record the scope, anything untested, and any errors. Update `PROGRESS.md` with the revision and evidence paths.
 
 ```json
 {
@@ -135,7 +138,7 @@ For other engines, write a small reader and writer for the observed format and d
 2. With an unchanged corpus, the writer must reproduce the original bytes or verify decoded equality and explain any changed metadata bytes. Record commands, hashes, and results for later verification.
 3. Use the shared `batch` and `finalize` commands. With `adapter: null`, extend the corpus using `append-batch` and run the custom writer documented in `ENGINE.md`.
 4. The writer reads `final.json`, replaces only the intended occurrences, writes to `build/`, reads the result back to compare with `final.json`, and compares non-text fields with the source. Preserve the engine's encoding, escapes, and codes.
-5. Add round-trip and QA fixtures for the format to `tests/`, then test the pilot batch in the game.
+5. Add round-trip and QA fixtures for the format to `tests/`. Verify the pilot by readback and defer in-game checks to the approved playtest milestone.
 
 The optional [game-root adapters](tools.md#install-the-optional-game-translation-backend) keep the upstream index and reports in `original/game-translation/`. They read back indexed source values during extraction and verify the original game inputs again before building. Keep the source game available at the recorded path.
 
