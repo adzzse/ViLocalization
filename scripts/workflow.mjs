@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { extractEngine, extractFlatJson, inspectUnity, projectAdapter } from './adapters.mjs';
 import { loadEdits } from './edits.mjs';
+import { writeHandoff } from './handoff.mjs';
 import { pruneBuilds } from './preview-builds.mjs';
 import { decodeUtf8, fail, json, readJson, readRows, withExtractionLock, write } from './project-files.mjs';
 import { compileQaConfig, normalizationWarning, validateLiteralTokens, validateTranslation } from './qa.mjs';
@@ -279,6 +280,12 @@ function exportDialogue(work) {
   return file;
 }
 
+function exportHandoff(work, output = path.join(work, 'handoff')) {
+  const { rows } = loadCorpus(work);
+  const { manifest } = loadManifest(work, rows);
+  return writeHandoff(work, output, rows, manifest, loadEdits(work, manifest));
+}
+
 function writeFinal(work, result, report) {
   write(path.join(work, 'final.json'), json(result.translations));
   const summary = { entries: Object.keys(result.translations).length, errors: 0 };
@@ -379,6 +386,7 @@ const HELP_TEXT = [
   '  batch <project>                                Split corpus.jsonl into scene-ordered batches in B/',
   '  append-batch <project> <bNNN_type.jsonl>       Append reviewed WOLF RPG or custom-adapter rows as a new batch',
   '  export-dialogue <project>                      Export source dialogue transcript to dialogue.source.txt',
+  '  export-handoff <project> [output-dir]          Export the spec and editable TSV batches for translators',
   '  status <project>                               Show translation progress, next batch, and QA diagnostics',
   '  diff <project> [batch]                         Show net translation changes across edit revisions',
   '  check <project>                                Run full QA and exit nonzero on errors',
@@ -406,9 +414,10 @@ async function main() {
     return { output: HELP_TEXT, raw: true };
   }
   const arity = { init: 2, extract: 2, 'extract-mv': 2, 'extract-engine': 3, 'inspect-unity': 1, batch: 1, 'append-batch': 2, 'export-dialogue': 1, check: 1, status: 1,
-    diff: extra === undefined ? 1 : 2, finalize: 1, rebuild: 1, build: 1, 'prune-builds': extra === '--apply' ? 2 : 1, doctor: 0 };
+    'export-handoff': extra === undefined ? 1 : 2, diff: extra === undefined ? 1 : 2,
+    finalize: 1, rebuild: 1, build: 1, 'prune-builds': extra === '--apply' ? 2 : 1, doctor: 0 };
   if (!Object.hasOwn(arity, command) || argv.slice(1).length !== arity[command]) {
-    fail('Usage: workflow.mjs [--json] init <slug> <source-language> | extract <project> <flat-json> | extract-engine <project> <engine> <source-directory> | extract-mv <project> <www-directory> | inspect-unity <file.assets> | append-batch <project> <bNNN_type.jsonl> | diff <project> [batch] | prune-builds <project> [--apply] | batch|export-dialogue|check|status|finalize|rebuild|build <project> | doctor');
+    fail('Usage: workflow.mjs [--json] init <slug> <source-language> | extract <project> <flat-json> | extract-engine <project> <engine> <source-directory> | extract-mv <project> <www-directory> | inspect-unity <file.assets> | append-batch <project> <bNNN_type.jsonl> | export-handoff <project> [output-dir] | diff <project> [batch] | prune-builds <project> [--apply] | batch|export-dialogue|check|status|finalize|rebuild|build <project> | doctor');
   }
   if (command === 'doctor') {
     const report = runDoctor();
@@ -429,6 +438,7 @@ async function main() {
     case 'batch': output = buildBatches(work).map(({ name, lines }) => ({ name, lines })); break;
     case 'append-batch': output = appendBatch(work, path.resolve(extra)); break;
     case 'export-dialogue': output = exportDialogue(work); break;
+    case 'export-handoff': output = exportHandoff(work, extra === undefined ? undefined : path.resolve(extra)); break;
     case 'check': { const { total, translated, warnings } = checked(work).result; output = { total, translated, errors: 0, warnings: warnings.length, first_warnings: warnings.slice(0, 10) }; break; }
     case 'status': { const { total, translated, errors, warnings, nextBatch } = inspectProject(work); output = { total, translated, next_batch: nextBatch, errors: errors.length, first_errors: errors.slice(0, 10), warnings: warnings.length, first_warnings: warnings.slice(0, 10) }; break; }
     case 'diff': {

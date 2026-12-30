@@ -39,6 +39,19 @@ Source preparation uses Node.js 22+ and tools for the game engine. Run the comma
 4. **Approve the spec and hand off translation.** Approve `SPEC.md` and share the batches in `B/`, the manifest, the relevant style guide sections, and `dialogue.source.txt` for reference. The agent translates from the original text and writes each ID to `E/`.
 5. **Build and package.** After the agent translates and reviews the text, use the [QA and resume commands](#qa-and-resuming-work). For a custom engine integration, run `finalize` and the writer in `ENGINE.md`. Reopen the package and verify the file list and hashes. Include the game version and instructions for installation and rollback.
 
+## Hand off to a human translator
+
+Run `export-handoff` after `batch`. If you want a dialogue transcript in the package, run `export-dialogue` before exporting.
+
+```powershell
+node scripts/workflow.mjs export-handoff projects/my-game
+node scripts/workflow.mjs --json export-handoff projects/my-game D:/handoff/my-game-review
+```
+
+The default folder is `projects/my-game/handoff/`. Choose a new destination for a later export. Each package contains a copy of `SPEC.md` and one UTF-8 TSV with BOM per batch under `translation/`. The exporter fills `vi` from the current revisions and includes a transcript and glossary when they contain data. If the spec is blank or contains template placeholders, the command reports a warning and still exports the package.
+
+In Excel or Google Sheets, import the TSV with tab as the delimiter and the columns treated as text. Keep `id` and `source` as supplied and enter translations in `vi`. The exported source values preserve tabs, quotes, and line breaks inside cells. The current CLI supports exporting this package. QA and build still read translation revisions from `E/`.
+
 ## Corpus and translations
 
 Each line of `corpus.jsonl` contains one object, and each occurrence has its own ID.
