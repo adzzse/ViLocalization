@@ -101,7 +101,7 @@ node scripts/workflow.mjs batch projects/my-wolf-1-0
 node scripts/workflow.mjs export-dialogue projects/my-wolf-1-0
 ```
 
-After batching, save newly reviewed candidates in a selection such as `b012_text.jsonl` and use [`append-batch`](workflow.md#corpus-and-translations). The command verifies each selected ID, key, source value, and token list against the WOLF catalog before updating the corpus. New extractions record `"adapter": "wolf-rpg"`. Older WOLF projects with `"adapter": null` and a WOLF manifest support the same command.
+After batching, save newly reviewed candidates in a selection such as `b012_text.jsonl` and use [`append-batch`](workflow.md#corpus-and-translations). The command verifies each selected ID, key, source value, and token list against the WOLF catalog before updating the corpus. New extractions record `"adapter": "wolf-rpg"`. The CLI recognizes older WOLF projects with `"adapter": null` through `original/wolf/manifest.json`, so they support the same command.
 
 Once translations are in `E/`, run the existing QA and finalization commands, then use the WOLF writer.
 
@@ -111,7 +111,7 @@ node scripts/workflow.mjs finalize projects/my-wolf-1-0
 python -X utf8 scripts/wolf_rpg.py rebuild projects/my-wolf-1-0 projects/my-wolf-1-0/build/pilot-01
 ```
 
-The project keeps `adapter: null` so you can continue reviewing and selecting database strings. The Node.js CLI identifies the WOLF workflow through `original/wolf/manifest.json`. The WOLF writer checks source and dump hashes, corpus IDs and source text, QA, and whether `final.json` is current. It then reads back all JSON and compares both text and the remaining fields. Use a **new output directory under `build/`** and choose a different name for each rebuild. The package contains only changed runtime files under `data/` and `patch-manifest.json` with before and after hashes. Building leaves the game installation untouched. An identity build with no text changes produces a manifest with zero files.
+The WOLF writer checks source and dump hashes, corpus IDs and source text, QA, and whether `final.json` is current. It then reads back all JSON and compares both text and the remaining fields. Use a **new output directory under `build/`** and choose a different name for each rebuild. The package contains only changed runtime files under `data/` and `patch-manifest.json` with before and after hashes. Building leaves the game installation untouched. An identity build with no text changes produces a manifest with zero files.
 
 The corpus covers the selected fields. Inspect image text, unprocessed metadata, name-based lookups, and runtime strings separately. Extract `.wolf` archives to loose files first. The byte-for-byte check rejects encrypted or compressed game data and serialization that changes bytes, even when WolfTL can read the data. Legacy CP932 may round-trip and still lack some Vietnamese characters. Readback rejects lost or altered text. Confirm that the workflow supports a particular game only after checking the canary, fonts, layout, and save and load on a copy.
 

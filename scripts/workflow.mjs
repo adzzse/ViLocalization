@@ -114,7 +114,10 @@ function diffEdits(work, batchName) {
       const to = revisions.at(-1);
       if (from.vi === to.vi) continue;
       const { en, scene, speaker } = byId.get(id);
-      changes.push({ id, batch: batch.name, en, scene, speaker, from, to });
+      const change = { id, batch: batch.name, en };
+      if (typeof scene === 'string' && scene.trim()) change.scene = scene;
+      if (typeof speaker === 'string' && speaker.trim()) change.speaker = speaker;
+      changes.push({ ...change, from, to });
     }
   }
   return changes;
