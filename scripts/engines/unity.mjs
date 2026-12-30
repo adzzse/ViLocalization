@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { resolvePython } from '../python-runtime.mjs';
 
 const bridge = fileURLToPath(new URL('./unity_textasset.py', import.meta.url));
 
@@ -11,8 +12,8 @@ export function accepts(relative) {
 function run(relative, bytes, request) {
   if (!accepts(relative)) throw new Error(`${relative}: Unity requires a game-relative .assets file.`);
   const header = Buffer.from(JSON.stringify(request) + '\n');
-  const python = process.env.VILOC_UNITY_PYTHON || 'python';
-  const result = spawnSync(python, ['-I', '-X', 'utf8', bridge], {
+  const python = resolvePython(process.env.VILOC_UNITY_PYTHON);
+  const result = spawnSync(python, ['-I', '-B', '-X', 'utf8', bridge], {
     input: Buffer.concat([header, bytes]),
     maxBuffer: 8 * 1024 * 1024 + 6 * bytes.length + 3 * header.length,
     windowsHide: true,

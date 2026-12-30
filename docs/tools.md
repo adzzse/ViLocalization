@@ -226,10 +226,12 @@ After translation, `build` creates `game/tl/vi/game_translation.rpy` in the patc
 The test suite is kept locally. To run the tests in a fresh clone, copy your local `tests/` directory and `vendor/text-fitting/test_layout.py` into the same paths. Add `/tests/` and `/vendor/text-fitting/test_layout.py` to the clone's `.git/info/exclude`. The demo runs directly with `npm run demo`.
 
 ```powershell
+node scripts/workflow.mjs doctor
 npm run check:sources
+npm test
 npm run test:tools
 ```
 
-Both commands run offline. The Python tests cover the original text-fitting regressions and a generated ASAR fixture. Testing on a real game remains a separate step.
+All commands run offline. With the local test suite available, `npm run verify` runs the demo, source hash checks, Node tests, and Python tool tests together. The Python tests cover the original text-fitting regressions and a generated ASAR fixture. Testing on a real game remains a separate step.
 
 Add tools or scripts only to meet a specific engine requirement. Review dependencies and licenses, verify input and output, and demonstrate a round trip before using them on game text.

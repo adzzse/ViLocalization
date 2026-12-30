@@ -9,6 +9,7 @@ import * as godot from './engines/godot.mjs';
 import * as renpy from './engines/renpy.mjs';
 import * as unity from './engines/unity.mjs';
 import { publishPatch } from './patch.mjs';
+import { resolvePython } from './python-runtime.mjs';
 import { extractRpgMaker, loadMv, rebuildMv, reviewMv } from './rpg_maker_mv.mjs';
 
 function patchAdapter(id, { write, ...hooks }) {
@@ -56,7 +57,7 @@ function upstreamAdapter(id) {
 
 function wolfCommand(args, input) {
   const script = fileURLToPath(new URL('./wolf_rpg.py', import.meta.url));
-  const result = spawnSync('python', ['-X', 'utf8', script, ...args], { input, encoding: 'utf8', windowsHide: true,
+  const result = spawnSync(resolvePython(), ['-E', '-B', '-X', 'utf8', script, ...args], { input, encoding: 'utf8', windowsHide: true,
     maxBuffer: 4 * 1024 * 1024 + 4 * Buffer.byteLength(input ?? '') });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(result.stderr.trim() || 'WOLF RPG command failed.');

@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { portablePath, sha256, writePatch } from '../patch.mjs';
 import { json, readJson, withExtractionLock } from '../project-files.mjs';
+import { resolvePython } from '../python-runtime.mjs';
 import { validate as validateRenpy } from './renpy.mjs';
 
 const script = fileURLToPath(new URL('./game_translation.py', import.meta.url));
@@ -20,11 +21,11 @@ function inside(root, other) {
 function command(args, input) {
   const venv = path.join(process.env.VILOC_GAME_TRANSLATION_ROOT || checkout,
     process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python');
-  const python = process.env.VILOC_GAME_TRANSLATION_PYTHON ||
-    (fs.existsSync(venv) ? venv : process.env.VILOC_UNITY_PYTHON || 'python');
+  const python = resolvePython(process.env.VILOC_GAME_TRANSLATION_PYTHON ||
+    (fs.existsSync(venv) ? venv : process.env.VILOC_UNITY_PYTHON));
   const result = spawnSync(python, ['-I', '-B', '-X', 'utf8', script, ...args], {
     input, encoding: 'utf8', windowsHide: true,
-    maxBuffer: 8 * 1024 * 1024,
+    maxBuffer: 16 * 1024 * 1024 + 4 * Buffer.byteLength(input ?? ''),
   });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(result.stderr.trim() || 'Game-translation-skill command failed.');

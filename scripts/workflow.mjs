@@ -2,12 +2,14 @@ import * as fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { extractEngine, inspectUnity, projectAdapter } from './adapters.mjs';
 import { extractFlatJson } from './engines/flat-json.mjs';
 import { jsonDocument } from './json-document.mjs';
 import { pruneBuilds } from './preview-builds.mjs';
 import { decodeUtf8, fail, json, readJson, write } from './project-files.mjs';
+import { resolvePython } from './python-runtime.mjs';
 
 export { extractFlatJson, parseTable } from './engines/flat-json.mjs';
 
@@ -74,33 +76,68 @@ const matches = (text, regex) => text.match(regex) || [];
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 const defaultBracePattern = String.raw`\$?\{[^{}\r\n]+\}`;
+const printfRegex = /%%|%(?:[1-9][0-9]*\$)?[-+ #0]*(?:[0-9]+|\*)?(?:\.[0-9*]+)?[sdifuxXoegGc]/g;
+const compiledQaCache = new WeakMap();
+
+function compilePattern(pattern, label) {
+  if (typeof pattern !== 'string' || !pattern) fail(`qa.json ${label} must contain non-empty strings.`);
+  try { return new RegExp(pattern, 'g'); }
+  catch (error) { fail(`qa.json invalid ${label} regex ${JSON.stringify(pattern)}: ${error.message}`); }
+}
+
+export function compileQaConfig(config) {
+  if (!config || typeof config !== 'object' || Array.isArray(config)) fail('qa.json must be a JSON object.');
+  const cached = compiledQaCache.get(config);
+  if (cached) return cached;
+  for (const field of ['tag_names', 'protected_patterns', 'ordered_patterns']) {
+    if (!Array.isArray(config[field]) || config[field].some(item => typeof item !== 'string')) {
+      fail(`qa.json ${field} must be an array of strings.`);
+    }
+  }
+  if (config.preserve_newlines !== undefined && typeof config.preserve_newlines !== 'boolean') {
+    fail('qa.json preserve_newlines must be a boolean.');
+  }
+  const tags = config.tag_names.length
+    ? new RegExp('<\\/?(?:' + config.tag_names.map(escapeRegex).join('|') + ')(?:[\\s=][^>]*)?\\/?>', 'gi')
+    : null;
+  const protectedRules = config.protected_patterns.map(pattern => ({
+    pattern,
+    regex: compilePattern(pattern, 'protected_patterns'),
+  }));
+  const orderedRules = config.ordered_patterns.map(pattern => ({
+    pattern,
+    regex: compilePattern(pattern, 'ordered_patterns'),
+    atStart: new RegExp('^(?:' + pattern + ')'),
+  }));
+  const compiled = { tags, protectedRules, orderedRules, preserveNewlines: Boolean(config.preserve_newlines) };
+  compiledQaCache.set(config, compiled);
+  return compiled;
+}
 
 export function validateTranslation(source, target, config, options = {}) {
+  const compiled = compileQaConfig(config);
   const errors = [];
   if (!target.trim() && source.trim()) errors.push('empty translation');
-  const tags = new RegExp('<\\/?(?:' + config.tag_names.map(escapeRegex).join('|') + ')(?:[\\s=][^>]*)?\\/?>', 'gi');
-  if (!equal(matches(source, tags), matches(target, tags))) errors.push('tag sequence/attributes changed');
+  if (compiled.tags && !equal(matches(source, compiled.tags), matches(target, compiled.tags))) {
+    errors.push('tag sequence/attributes changed');
+  }
   if (options.printf !== false) {
-    const printf = /%%|%(?:[1-9][0-9]*\$)?[-+ #0]*(?:[0-9]+|\*)?(?:\.[0-9*]+)?[sdifuxXoegGc]/g;
-    const sourceArgs = matches(source, printf);
-    const targetArgs = matches(target, printf);
+    const sourceArgs = matches(source, printfRegex);
+    const targetArgs = matches(target, printfRegex);
     if (!equal([...sourceArgs].sort(), [...targetArgs].sort())) errors.push('printf tokens changed');
     const unnumbered = args => args.filter(token => token !== '%%' && !/^%[1-9][0-9]*\$/.test(token));
     if (!equal(unnumbered(sourceArgs), unnumbered(targetArgs))) errors.push('unnumbered printf argument order changed');
   }
-  for (const pattern of config.protected_patterns) {
-    const regex = new RegExp(pattern, 'g');
+  for (const { pattern, regex } of compiled.protectedRules) {
     const masked = options.braceTexts && pattern === defaultBracePattern;
     if (!equal(matches(masked ? options.braceTexts.source : source, regex).sort(),
                matches(masked ? options.braceTexts.target : target, regex).sort())) errors.push('protected token changed: ' + pattern);
   }
-  for (const pattern of config.ordered_patterns) {
-    const regex = new RegExp(pattern, 'g');
+  for (const { pattern, regex, atStart } of compiled.orderedRules) {
     if (!equal(matches(source, regex), matches(target, regex))) errors.push('ordered token changed: ' + pattern);
-    const atStart = new RegExp('^(?:' + pattern + ')');
     if (atStart.test(source) && !atStart.test(target)) errors.push('leading control/timing mark moved');
   }
-  if (config.preserve_newlines && !equal(matches(source, /\r?\n/g), matches(target, /\r?\n/g))) errors.push('newlines changed');
+  if (compiled.preserveNewlines && !equal(matches(source, /\r?\n/g), matches(target, /\r?\n/g))) errors.push('newlines changed');
   return errors;
 }
 
@@ -182,6 +219,7 @@ function inspect(work, needsWriter = false) {
   const { manifest, expected } = loadManifest(work, corpus);
   const byId = new Map(corpus.map(row => [row.id, row]));
   const config = readJson(path.join(work, 'qa.json'));
+  compileQaConfig(config);
   const printfIds = config.printf_ids;
   if (printfIds !== undefined && (!Array.isArray(printfIds) || printfIds.some(id => typeof id !== 'string' || !id) ||
       new Set(printfIds).size !== printfIds.length || printfIds.some(id => !byId.has(id)))) {
@@ -213,6 +251,7 @@ function inspect(work, needsWriter = false) {
     errors.push(...validateTranslation(row.en, value, config, options).map(error => id + ': ' + error));
     for (const error of review?.errors ?? []) errors.push(id + ': ' + error);
     for (const warning of review?.warnings ?? []) warnings.push(id + ': ' + warning);
+    if (value !== value.normalize('NFC')) warnings.push(id + ': translation is not Unicode NFC normalized');
     for (const token of row.tokens || []) {
       const regex = new RegExp(escapeRegex(token), 'g');
       if (matches(row.en, regex).length !== matches(value, regex).length) errors.push(id + ': literal token changed: ' + token);
@@ -311,33 +350,141 @@ export function build(work) {
   return { ...summary, warnings: result.warnings.length, first_warnings: result.warnings.slice(0, 10), artifact };
 }
 
+export function runDoctor() {
+  const nodeMajor = Number(process.versions.node.split('.')[0]);
+  const nodeOk = nodeMajor >= 22;
+
+  const pythonBin = resolvePython();
+  const pyCheck = spawnSync(pythonBin, ['-I', '-B', '-c', 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}")'], {
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: 5000,
+  });
+  const pyVersion = !pyCheck.error && pyCheck.status === 0 ? pyCheck.stdout.trim() : null;
+  const [pyMajor = 0, pyMinor = 0] = (pyVersion || '').split('.').map(Number);
+  const pythonOk = Boolean(pyVersion && (pyMajor > 3 || (pyMajor === 3 && pyMinor >= 10)));
+
+  const lockFile = path.join(ROOT, 'sources.lock.json');
+  const lock = readJson(lockFile);
+  const sourceIssues = [];
+  let sourceCount = 0;
+  for (const [name, entry] of Object.entries(lock)) {
+    for (const file of entry.files || []) {
+      sourceCount++;
+      const full = path.join(ROOT, file.local);
+      if (!fs.existsSync(full)) {
+        sourceIssues.push(`${name}: missing ${file.local}`);
+        continue;
+      }
+      const digest = createHash('sha256').update(fs.readFileSync(full)).digest('hex');
+      if (digest !== file.sha256) sourceIssues.push(`${name}: sha256 mismatch for ${file.local}`);
+      else if (!file.modified && digest !== file.upstream_sha256) sourceIssues.push(`${name}: ${file.local} differs from upstream`);
+    }
+  }
+
+  const gameTranslationRoot = process.env.VILOC_GAME_TRANSLATION_ROOT || path.join(ROOT, 'tools/game-translation-skill');
+  const optional = {
+    unity_python: process.env.VILOC_UNITY_PYTHON
+      ? { configured: true, exists: fs.existsSync(process.env.VILOC_UNITY_PYTHON) }
+      : { configured: false, exists: false },
+    game_translation_backend: {
+      path: gameTranslationRoot,
+      installed: fs.existsSync(path.join(gameTranslationRoot, 'game_translation/__init__.py')),
+    },
+    renpy_sdk: process.env.VILOC_RENPY_SDK
+      ? { configured: true, exists: fs.existsSync(process.env.VILOC_RENPY_SDK) }
+      : { configured: false, exists: false },
+  };
+
+  return {
+    ok: nodeOk && pythonOk && sourceIssues.length === 0,
+    node: { version: process.versions.node, ok: nodeOk },
+    python: { command: pythonBin, version: pyVersion, ok: pythonOk },
+    sources: { checked: sourceCount, ok: sourceIssues.length === 0, issues: sourceIssues },
+    optional,
+  };
+}
+
+const HELP_TEXT = [
+  'ViLocalization workflow CLI',
+  '',
+  'Usage:',
+  '  node scripts/workflow.mjs [--json] <command> [args...]',
+  '',
+  'Commands:',
+  '  init <slug> <source-language>                  Create a new game project under projects/<slug>',
+  '  extract <project> <flat-json>                  Extract a flat UTF-8 JSON string table',
+  '  extract-engine <project> <engine> <source-dir> Extract using an engine adapter (mv, mz, wolf-rpg, renpy, renpy-game, godot, unity, unity-game)',
+  '  extract-mv <project> <www-directory>           Legacy alias for: extract-engine <project> mv <www-directory>',
+  '  inspect-unity <file.assets>                    List matching JSON TextAssets in a Unity .assets file',
+  '  batch <project>                                Split corpus.jsonl into scene-ordered batches in B/',
+  '  append-batch <project> <bNNN_type.jsonl>       Append verified custom-adapter rows as a new batch',
+  '  export-dialogue <project>                      Export source dialogue transcript to dialogue.source.txt',
+  '  status <project>                               Show translation progress, next batch, and QA diagnostics',
+  '  check <project>                                Run full QA and exit nonzero on errors',
+  '  finalize <project>                             Run QA and write final.json (and dialogue.txt if dialogue exists)',
+  '  rebuild <project>                              Rebuild output from an up-to-date final.json',
+  '  build <project>                                Run QA, rebuild output, and update final.json',
+  '  prune-builds <project> [--apply]               Preview or apply cleanup of superseded preview builds',
+  '  doctor                                         Check Node, Python, vendored tool hashes, and optional backends',
+  '',
+  'Options:',
+  '  --json                                         Format command output as JSON',
+  '  -h, --help                                     Show this help message',
+].join('\n');
+
 async function main() {
-  const [command, input, extra, source] = process.argv.slice(2);
+  const rawArgs = process.argv.slice(2);
+  let jsonOutput = false;
+  const argv = [];
+  for (const arg of rawArgs) {
+    if (arg === '--json') jsonOutput = true;
+    else argv.push(arg);
+  }
+  const [command, input, extra, source] = argv;
+  if (command === '-h' || command === '--help') {
+    return { output: HELP_TEXT, raw: true };
+  }
   const arity = { init: 2, extract: 2, 'extract-mv': 2, 'extract-engine': 3, 'inspect-unity': 1, batch: 1, 'append-batch': 2, 'export-dialogue': 1, check: 1, status: 1,
-    finalize: 1, rebuild: 1, build: 1, 'prune-builds': extra === '--apply' ? 2 : 1 };
-  if (!Object.hasOwn(arity, command) || process.argv.slice(3).length !== arity[command]) {
-    fail('Usage: workflow.mjs init <slug> <source-language> | extract <project> <flat-json> | extract-mv <project> <www-directory> | extract-engine <project> <engine> <source-directory> | inspect-unity <file.assets> | append-batch <project> <bNNN_type.jsonl> | prune-builds <project> [--apply] | batch|export-dialogue|check|status|finalize|rebuild|build <project>');
+    finalize: 1, rebuild: 1, build: 1, 'prune-builds': extra === '--apply' ? 2 : 1, doctor: 0 };
+  if (!Object.hasOwn(arity, command) || argv.slice(1).length !== arity[command]) {
+    fail('Usage: workflow.mjs [--json] init <slug> <source-language> | extract <project> <flat-json> | extract-engine <project> <engine> <source-directory> | extract-mv <project> <www-directory> | inspect-unity <file.assets> | append-batch <project> <bNNN_type.jsonl> | prune-builds <project> [--apply] | batch|export-dialogue|check|status|finalize|rebuild|build <project> | doctor');
+  }
+  if (command === 'doctor') {
+    const report = runDoctor();
+    if (!report.ok) process.exitCode = 1;
+    return { output: report, jsonOutput };
   }
   const work = path.resolve(input);
+  let output;
   switch (command) {
-    case 'init': return initProject(input, extra);
-    case 'extract': return extractFlatJson(work, path.resolve(extra));
-    case 'extract-mv': return extractEngine(work, 'mv', path.resolve(extra));
-    case 'extract-engine': return extractEngine(work, extra, path.resolve(source));
-    case 'inspect-unity': return JSON.stringify(inspectUnity(work), null, 2);
-    case 'batch': return buildBatches(work).map(({ name, lines }) => ({ name, lines }));
-    case 'append-batch': return appendBatch(work, path.resolve(extra));
-    case 'export-dialogue': return exportDialogue(work);
-    case 'check': { const { total, translated, warnings } = checked(work).result; return { total, translated, errors: 0, warnings: warnings.length, first_warnings: warnings.slice(0, 10) }; }
-    case 'status': { const { total, translated, errors, warnings, nextBatch } = inspectProject(work); return { total, translated, next_batch: nextBatch, errors: errors.length, first_errors: errors.slice(0, 10), warnings: warnings.length, first_warnings: warnings.slice(0, 10) }; }
-    case 'finalize': return finalize(work);
-    case 'rebuild': return rebuild(work);
-    case 'build': return build(work);
-    case 'prune-builds': return pruneBuilds(work, extra === '--apply');
+    case 'init': output = initProject(input, extra); break;
+    case 'extract': output = extractFlatJson(work, path.resolve(extra)); break;
+    case 'extract-mv': output = extractEngine(work, 'mv', path.resolve(extra)); break;
+    case 'extract-engine': output = extractEngine(work, extra, path.resolve(source)); break;
+    case 'inspect-unity': {
+      const inspected = inspectUnity(work);
+      return { output: JSON.stringify(inspected, null, 2), raw: true };
+    }
+    case 'batch': output = buildBatches(work).map(({ name, lines }) => ({ name, lines })); break;
+    case 'append-batch': output = appendBatch(work, path.resolve(extra)); break;
+    case 'export-dialogue': output = exportDialogue(work); break;
+    case 'check': { const { total, translated, warnings } = checked(work).result; output = { total, translated, errors: 0, warnings: warnings.length, first_warnings: warnings.slice(0, 10) }; break; }
+    case 'status': { const { total, translated, errors, warnings, nextBatch } = inspectProject(work); output = { total, translated, next_batch: nextBatch, errors: errors.length, first_errors: errors.slice(0, 10), warnings: warnings.length, first_warnings: warnings.slice(0, 10) }; break; }
+    case 'finalize': output = finalize(work); break;
+    case 'rebuild': output = rebuild(work); break;
+    case 'build': output = build(work); break;
+    case 'prune-builds': output = await pruneBuilds(work, extra === '--apply'); break;
   }
+  return { output, jsonOutput };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try { console.log(await main()); }
+  try {
+    const result = await main();
+    if (result.raw) console.log(result.output);
+    else if (result.jsonOutput) console.log(JSON.stringify(result.output, null, 2));
+    else console.log(result.output);
+  }
   catch (error) { console.error(error.message); process.exitCode = 1; }
 }

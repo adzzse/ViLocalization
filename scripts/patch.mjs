@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { resolvePython } from './python-runtime.mjs';
 
 export const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
@@ -80,7 +81,7 @@ export function writePatch(output, { adapter, changed, compatibility, readback, 
   fs.writeFileSync(path.join(output, 'patch-manifest.json'), JSON.stringify(manifest, null, 2) + '\n', { flag: 'wx' });
   fs.writeFileSync(path.join(output, 'INSTALL.txt'), instructions + '\nBản dựng này chưa được thử trong game. Hãy giữ riêng các tệp lưu trò chơi.\n', { flag: 'wx' });
   const packer = fileURLToPath(new URL('./pack_patch.py', import.meta.url));
-  const result = spawnSync('python', ['-X', 'utf8', packer, output], { encoding: 'utf8', windowsHide: true });
+  const result = spawnSync(resolvePython(), ['-I', '-B', '-X', 'utf8', packer, output], { encoding: 'utf8', windowsHide: true });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error('Patch archive verification failed: ' + result.stderr);
   return { changed_files: entries.length, readback: 'verified', playtest: 'not-run' };

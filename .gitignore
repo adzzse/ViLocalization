@@ -1,4 +1,6 @@
 .codex/task-state/
+.codex/unity-venv/
+graphify-out/
 docs/superpowers/plans/
 .codebase-memory/
 tools/

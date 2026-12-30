@@ -10,13 +10,27 @@ export function decodeUtf8(bytes) {
   catch { return fail('Input must be valid UTF-8. Convert a copy explicitly before extraction/editing.'); }
 }
 
+const sleepBuffer = new Int32Array(new SharedArrayBuffer(4));
+
+function renameWithRetry(source, target) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      fs.renameSync(source, target);
+      return;
+    } catch (error) {
+      if (attempt >= 3 || (error.code !== 'EPERM' && error.code !== 'EBUSY')) throw error;
+      Atomics.wait(sleepBuffer, 0, 0, 25 * (attempt + 1));
+    }
+  }
+}
+
 export function write(file, value) {
   const staging = fs.mkdtempSync(path.join(path.dirname(file), '.write-'));
   let failure;
   try {
     const temp = path.join(staging, path.basename(file));
     fs.writeFileSync(temp, value, { flag: 'wx' });
-    fs.renameSync(temp, file);
+    renameWithRetry(temp, file);
   } catch (error) {
     failure = error;
   }
