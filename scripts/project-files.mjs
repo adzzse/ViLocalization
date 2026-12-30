@@ -1,5 +1,6 @@
 import * as fs from 'node:fs';
 import path from 'node:path';
+import { jsonDocument } from './json-document.mjs';
 
 export const readJson = file => JSON.parse(decodeUtf8(fs.readFileSync(file)));
 export const fail = message => { throw new Error(message); };
@@ -8,6 +9,16 @@ export const json = value => JSON.stringify(value, null, 2) + '\n';
 export function decodeUtf8(bytes) {
   try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
   catch { return fail('Input must be valid UTF-8. Convert a copy explicitly before extraction/editing.'); }
+}
+
+export function readRows(file) {
+  const text = decodeUtf8(fs.readFileSync(file)).replace(/^\uFEFF/, '');
+  return text.split(/\r?\n/).flatMap((line, i) => {
+    if (!line.trim()) return [];
+    if (line.startsWith('\uFEFF')) return fail(`${file}:${i + 1}: invalid JSON`);
+    try { return [jsonDocument(Buffer.from(line, 'utf8')).value]; }
+    catch (error) { return fail(`${file}:${i + 1}: ${error.message}`); }
+  });
 }
 
 const sleepBuffer = new Int32Array(new SharedArrayBuffer(4));
@@ -46,7 +57,7 @@ export function withExtractionLock(work, extract) {
   const lock = path.join(work, '.engine-extract-lock');
   try { fs.mkdirSync(lock); }
   catch (error) {
-    if (error.code === 'EEXIST') throw new Error('Source extraction already running or interrupted. See docs/workflow.md.');
+    if (error.code === 'EEXIST') throw new Error('Source extraction already running or interrupted, or an append-batch operation holds the lock. See docs/workflow.md.');
     throw error;
   }
   try { return extract(); }

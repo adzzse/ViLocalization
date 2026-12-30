@@ -87,7 +87,7 @@ Initialize a new project for each version and pass the extracted `Data` director
 
 ```powershell
 node scripts/workflow.mjs init my-wolf-1-0 en
-python -X utf8 scripts/wolf_rpg.py extract projects/my-wolf-1-0 "D:/Games/MyWolf/Data"
+node scripts/workflow.mjs extract-engine projects/my-wolf-1-0 wolf-rpg "D:/Games/MyWolf/Data"
 ```
 
 Replace `en` with the actual source language. The tool copies `CommonEvent.dat`, `Game.dat` when present, `.dat` and `.project` database pairs, and `.mps` maps to `original/wolf/`. WolfTL runs only on the copy. Before exporting the corpus, the tool checks that the rebuilt file list matches in full and every file is **byte-for-byte identical**. A map that WolfTL skips also causes the check to fail. `wolf-report.json` lists unprocessed files in `BasicData`.
@@ -100,6 +100,8 @@ Prepare the spec, source dialogue transcript, and style guide according to the w
 node scripts/workflow.mjs batch projects/my-wolf-1-0
 node scripts/workflow.mjs export-dialogue projects/my-wolf-1-0
 ```
+
+After batching, save newly reviewed candidates in a selection such as `b012_text.jsonl` and use [`append-batch`](workflow.md#corpus-and-translations). The command verifies each selected ID, key, source value, and token list against the WOLF catalog before updating the corpus. New extractions record `"adapter": "wolf-rpg"`. Older WOLF projects with `"adapter": null` and a WOLF manifest support the same command.
 
 Once translations are in `E/`, run the existing QA and finalization commands, then use the WOLF writer.
 

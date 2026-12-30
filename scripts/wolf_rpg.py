@@ -254,22 +254,25 @@ def extract_source(work, data):
         if ORDERED_CONTROLS not in qa["ordered_patterns"]:
             qa["ordered_patterns"].append(ORDERED_CONTROLS)
         write_json(stage / "qa.json", qa)
+        write_json(stage / "project.json", {**project, "adapter": "wolf-rpg"})
         snapshot.rename(outputs[0])
         for path in outputs[1:]:
             (stage / path.name).rename(path)
         (stage / "qa.json").replace(work / "qa.json")
+        (stage / "project.json").replace(work / "project.json")
     return report
 
 
-def load_source(work):
+def load_snapshot(work):
     original = work / "original/wolf"
     manifest = read_json(original / "manifest.json")
     if tree_hashes(original / "data") != manifest["source"] or tree_hashes(original / "dump") != manifest["dump"]:
         raise ValueError("Original WOLF source/dump hash changed; use a new project for updated source.")
     dumps = load_dumps(original / "dump")
-    available = {row["id"]: row for row in catalog(dumps)}
-    required = {key for key, row in available.items() if row["selected"]}
-    rows = read_rows(work / "corpus.jsonl")
+    return original, manifest, dumps
+
+
+def validate_occurrences(rows, available):
     seen = set()
     for row in rows:
         if not isinstance(row, dict) or not isinstance(row.get("id"), str):
@@ -278,8 +281,17 @@ def load_source(work):
         if key not in available or key in seen or any(row.get(field) != available[key][field] for field in ("key", "en", "tokens")):
             raise ValueError("Corpus occurrence IDs/source changed or duplicated; keep the original ID, key, en and tokens.")
         seen.add(key)
+    return seen
+
+
+def load_source(work, additions=()):
+    original, manifest, dumps = load_snapshot(work)
+    available = {row["id"]: row for row in catalog(dumps)}
+    required = {key for key, row in available.items() if row["selected"]}
+    seen = validate_occurrences(read_rows(work / "corpus.jsonl"), available)
     if not required <= seen:
         raise ValueError("Corpus dropped default display-text occurrences.")
+    validate_occurrences(additions, available)
     return original, manifest, dumps, {key: available[key] for key in seen}
 
 
@@ -395,6 +407,8 @@ def main():
     writer.add_argument("output", type=Path)
     writer.add_argument("--zip", action="store_true", help="Include a verified ZIP and instructions")
     commands.add_parser("check-text", help="Check the workflow's JSON source/translation pairs from stdin")
+    validator = commands.add_parser("validate-append", help="Verify selected JSON rows from stdin against the source catalog")
+    validator.add_argument("project", type=Path)
     patch = commands.add_parser("write-patch", help="Render the workflow's checked translation snapshot from stdin")
     patch.add_argument("project", type=Path)
     patch.add_argument("output", type=Path)
@@ -406,6 +420,12 @@ def main():
     elif args.command == "check-text":
         pairs = json.load(sys.stdin)
         result = [[key, error] for key, source, target in pairs if (error := translation_error(source, target))]
+    elif args.command == "validate-append":
+        additions = json.load(sys.stdin, object_pairs_hook=unique_object)
+        if not isinstance(additions, list):
+            raise ValueError("Expected an array of source rows.")
+        load_source(args.project, additions)
+        result = {"validated": len(additions)}
     else:
         translations = json.load(sys.stdin, object_pairs_hook=unique_object)
         if not isinstance(translations, dict):

@@ -70,14 +70,17 @@ When a custom reader discovers more text in the same game version (`adapter: nul
 node scripts/workflow.mjs append-batch projects/my-game D:/review/b012_text.jsonl
 ```
 
-The command adds entries to the corpus and updates `B/b012_text.txt` and the manifest. Keep the selection so you can retry after an interruption. Run write commands sequentially within each project. The adapter or reader must still verify the source, tokens, and entry kind before import.
+The command adds entries to the corpus and updates `B/b012_text.txt` and the manifest. Keep the selection so you can retry after an interruption. If a stopped append leaves `.engine-extract-lock`, confirm the process has exited, remove the empty lock directory, and retry with the same selection. Run write commands sequentially within each project. For custom projects, verify the source, tokens, and entry kind before import. The [WOLF RPG adapter](tools.md#wolf-rpg-on-windows) checks the selected rows against its source catalog during the append.
 
 ## QA and resuming work
 
 ```powershell
 node scripts/workflow.mjs status projects/my-game
+node scripts/workflow.mjs --json diff projects/my-game b001_dialogue
 node scripts/workflow.mjs build projects/my-game
 ```
+
+`status` includes distinct scenes and speakers from untranslated rows of the next batch when that metadata is available. Use `diff <project> [batch]` to review changes between each ID's first edit and its current effective translation. Each result identifies the source and the two revision files. Rows edited only once or restored to their first value are omitted.
 
 `status` reports progress, the first incomplete batch, and errors that need review. Use `node scripts/workflow.mjs --help` for the full command list, `--json` for machine-readable JSON output, and `node scripts/workflow.mjs doctor` to verify Node, Python, vendored tool hashes, and optional backends. (`extract-mv` remains as a legacy alias for `extract-engine <project> mv <www-directory>`.) For flat JSON and the supported `extract-engine` paths, `build` runs QA, rebuilds the output, and then updates the project's `final.json`. For a game-specific writer, run `finalize` to run QA and write the final translations, then run the writer in `ENGINE.md`. Use `check` for QA diagnostics and `rebuild` to rebuild from an approved final file. QA returns a nonzero exit code when validation fails. It checks manifest coverage, invalid or duplicate IDs, invalid JSON, non-string values, invalid UTF-8, empty translations, case-sensitive placeholders, tag order and attributes, timing, control codes, and line breaks, and warns on non-NFC Unicode translations (such as NFD combining marks) that may render poorly in game fonts. `finalize` requires a translation for each ID in the current batches. `rebuild` rejects stale or externally edited `final.json` and verifies the source and corpus hashes. Unnumbered printf placeholders (`%s`, `%d`) must preserve argument order. Numbered placeholders (`%1$s`, `%2$d`) may be reordered. A literal `%%` is handled separately and does not introduce a new argument. You can restrict printf checks to the fields that the game formats.
 

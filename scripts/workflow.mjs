@@ -4,14 +4,17 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { extractEngine, inspectUnity, projectAdapter } from './adapters.mjs';
-import { extractFlatJson } from './engines/flat-json.mjs';
-import { jsonDocument } from './json-document.mjs';
+import { extractEngine, extractFlatJson, inspectUnity, projectAdapter } from './adapters.mjs';
+import { loadEdits } from './edits.mjs';
 import { pruneBuilds } from './preview-builds.mjs';
-import { decodeUtf8, fail, json, readJson, write } from './project-files.mjs';
+import { decodeUtf8, fail, json, readJson, readRows, withExtractionLock, write } from './project-files.mjs';
+import { compileQaConfig, normalizationWarning, validateLiteralTokens, validateTranslation } from './qa.mjs';
 import { resolvePython } from './python-runtime.mjs';
 
-export { extractFlatJson, parseTable } from './engines/flat-json.mjs';
+export { extractFlatJson } from './adapters.mjs';
+export { parseTable } from './engines/flat-json.mjs';
+
+export { compileQaConfig, validateTranslation } from './qa.mjs';
 
 export const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const languageTag = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
@@ -27,16 +30,6 @@ export function initProject(slug, language, base = path.join(ROOT, 'projects')) 
   for (const folder of ['original', 'E', 'build']) fs.mkdirSync(path.join(work, folder));
   write(path.join(work, 'project.json'), json({ name: slug, source_language: language, target_language: 'vi', adapter: null }));
   return work;
-}
-
-function readRows(file) {
-  const text = decodeUtf8(fs.readFileSync(file)).replace(/^\uFEFF/, '');
-  return text.split(/\r?\n/).flatMap((line, i) => {
-    if (!line.trim()) return [];
-    if (line.startsWith('\uFEFF')) return fail(`${file}:${i + 1}: invalid JSON`);
-    try { return [jsonDocument(Buffer.from(line, 'utf8')).value]; }
-    catch (error) { return fail(`${file}:${i + 1}: ${error.message}`); }
-  });
 }
 
 function validateCorpus(rows) {
@@ -71,75 +64,7 @@ export function buildBatches(work) {
   return JSON.parse(fs.readFileSync(path.join(work, 'B/manifest.json'), 'utf8'));
 }
 
-const escapeRegex = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const matches = (text, regex) => text.match(regex) || [];
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-
-const defaultBracePattern = String.raw`\$?\{[^{}\r\n]+\}`;
-const printfRegex = /%%|%(?:[1-9][0-9]*\$)?[-+ #0]*(?:[0-9]+|\*)?(?:\.[0-9*]+)?[sdifuxXoegGc]/g;
-const compiledQaCache = new WeakMap();
-
-function compilePattern(pattern, label) {
-  if (typeof pattern !== 'string' || !pattern) fail(`qa.json ${label} must contain non-empty strings.`);
-  try { return new RegExp(pattern, 'g'); }
-  catch (error) { fail(`qa.json invalid ${label} regex ${JSON.stringify(pattern)}: ${error.message}`); }
-}
-
-export function compileQaConfig(config) {
-  if (!config || typeof config !== 'object' || Array.isArray(config)) fail('qa.json must be a JSON object.');
-  const cached = compiledQaCache.get(config);
-  if (cached) return cached;
-  for (const field of ['tag_names', 'protected_patterns', 'ordered_patterns']) {
-    if (!Array.isArray(config[field]) || config[field].some(item => typeof item !== 'string')) {
-      fail(`qa.json ${field} must be an array of strings.`);
-    }
-  }
-  if (config.preserve_newlines !== undefined && typeof config.preserve_newlines !== 'boolean') {
-    fail('qa.json preserve_newlines must be a boolean.');
-  }
-  const tags = config.tag_names.length
-    ? new RegExp('<\\/?(?:' + config.tag_names.map(escapeRegex).join('|') + ')(?:[\\s=][^>]*)?\\/?>', 'gi')
-    : null;
-  const protectedRules = config.protected_patterns.map(pattern => ({
-    pattern,
-    regex: compilePattern(pattern, 'protected_patterns'),
-  }));
-  const orderedRules = config.ordered_patterns.map(pattern => ({
-    pattern,
-    regex: compilePattern(pattern, 'ordered_patterns'),
-    atStart: new RegExp('^(?:' + pattern + ')'),
-  }));
-  const compiled = { tags, protectedRules, orderedRules, preserveNewlines: Boolean(config.preserve_newlines) };
-  compiledQaCache.set(config, compiled);
-  return compiled;
-}
-
-export function validateTranslation(source, target, config, options = {}) {
-  const compiled = compileQaConfig(config);
-  const errors = [];
-  if (!target.trim() && source.trim()) errors.push('empty translation');
-  if (compiled.tags && !equal(matches(source, compiled.tags), matches(target, compiled.tags))) {
-    errors.push('tag sequence/attributes changed');
-  }
-  if (options.printf !== false) {
-    const sourceArgs = matches(source, printfRegex);
-    const targetArgs = matches(target, printfRegex);
-    if (!equal([...sourceArgs].sort(), [...targetArgs].sort())) errors.push('printf tokens changed');
-    const unnumbered = args => args.filter(token => token !== '%%' && !/^%[1-9][0-9]*\$/.test(token));
-    if (!equal(unnumbered(sourceArgs), unnumbered(targetArgs))) errors.push('unnumbered printf argument order changed');
-  }
-  for (const { pattern, regex } of compiled.protectedRules) {
-    const masked = options.braceTexts && pattern === defaultBracePattern;
-    if (!equal(matches(masked ? options.braceTexts.source : source, regex).sort(),
-               matches(masked ? options.braceTexts.target : target, regex).sort())) errors.push('protected token changed: ' + pattern);
-  }
-  for (const { pattern, regex, atStart } of compiled.orderedRules) {
-    if (!equal(matches(source, regex), matches(target, regex))) errors.push('ordered token changed: ' + pattern);
-    if (atStart.test(source) && !atStart.test(target)) errors.push('leading control/timing mark moved');
-  }
-  if (compiled.preserveNewlines && !equal(matches(source, /\r?\n/g), matches(target, /\r?\n/g))) errors.push('newlines changed');
-  return errors;
-}
 
 function loadManifest(work, corpus, manifest = readJson(path.join(work, 'B/manifest.json'))) {
   const expected = new Set(corpus.filter(row => row.en.trim()).map(row => row.id));
@@ -157,18 +82,63 @@ function loadManifest(work, corpus, manifest = readJson(path.join(work, 'B/manif
   return { manifest, expected };
 }
 
+function summarizeNextBatch(manifest, edits, byId) {
+  for (const batch of manifest) {
+    const missing = batch.ids.filter(id => !edits.has(id));
+    if (!missing.length) continue;
+    const result = { name: batch.name, missing: missing.length };
+    for (const [field, key] of [['scene', 'scenes'], ['speaker', 'speakers']]) {
+      const values = new Set(missing.map(id => byId.get(id)[field])
+        .filter(value => typeof value === 'string' && value.trim()));
+      if (values.size) result[key] = [...values];
+    }
+    return result;
+  }
+  return null;
+}
+
+function diffEdits(work, batchName) {
+  const { rows } = loadCorpus(work);
+  const { manifest } = loadManifest(work, rows);
+  const batches = batchName === undefined ? manifest : manifest.filter(batch => batch.name === batchName);
+  if (batchName !== undefined && !batches.length) fail('Unknown batch: ' + batchName);
+  const history = new Map();
+  loadEdits(work, manifest, history);
+  const byId = new Map(rows.map(row => [row.id, row]));
+  const changes = [];
+  for (const batch of batches) {
+    for (const id of batch.ids) {
+      const revisions = history.get(id);
+      if (!revisions || revisions.length < 2) continue;
+      const from = revisions[0];
+      const to = revisions.at(-1);
+      if (from.vi === to.vi) continue;
+      const { en, scene, speaker } = byId.get(id);
+      changes.push({ id, batch: batch.name, en, scene, speaker, from, to });
+    }
+  }
+  return changes;
+}
+
 export function appendBatch(work, selection) {
   const name = path.basename(selection, '.jsonl');
   const type = /^b\d+_(dialogue|choices|text)$/.exec(name)?.[1];
   if (!type || path.extname(selection) !== '.jsonl') fail('Name the selection bNNN_dialogue.jsonl, bNNN_choices.jsonl or bNNN_text.jsonl.');
-  const { rows, project } = loadCorpus(work);
-  if (project.adapter !== null) fail('append-batch is for custom adapters. Use the engine extractor for managed sources.');
+  return withExtractionLock(work, () => appendSelection(work, selection, name, type));
+}
+
+function appendSelection(work, selection, name, type) {
+  const { rows, project, adapter } = loadCorpus(work);
+  if (!(adapter ? adapter.allowsAppendBatch : project.adapter === null)) {
+    fail('append-batch is for custom adapters and WOLF RPG. Use the engine extractor for other managed sources.');
+  }
   const additions = readRows(selection);
   validateCorpus(additions);
   const kind = { dialogue: 'dlg', choices: 'choice', text: 'text' }[type];
   if (!additions.length || additions.some(row => row.kind !== kind || !row.en.trim() || row.vi !== '')) {
     fail('Selection must contain non-empty source rows of the batch kind with blank vi.');
   }
+  adapter?.validateAppend?.(work, additions);
 
   const ids = additions.map(row => row.id);
   const batch = { name, type, lines: ids.length, chars: additions.reduce((sum, row) => sum + row.en.length, 0), ids };
@@ -226,18 +196,7 @@ function inspect(work, needsWriter = false) {
     fail('qa.json printf_ids must list distinct existing non-empty IDs.');
   }
   const printf = printfIds === undefined ? undefined : new Set(printfIds);
-  const batches = new Map(manifest.map(batch => [batch.name, new Set(batch.ids)]));
-  const edits = new Map();
-  for (const file of fs.readdirSync(path.join(work, 'E')).filter(name => name.endsWith('.jsonl')).sort()) {
-    const batch = batches.get(file.split('.', 1)[0]);
-    if (!batch) fail('Edit file has no matching batch: ' + file);
-    const seen = new Set();
-    for (const row of readRows(path.join(work, 'E', file))) {
-      if (!row || typeof row.vi !== 'string' || !batch.has(row.id) || seen.has(row.id)) fail('Invalid, extra or duplicate edit in ' + file);
-      seen.add(row.id);
-      edits.set(row.id, row.vi);
-    }
-  }
+  const edits = loadEdits(work, manifest);
   const errors = [];
   const warnings = [];
   const translations = Object.fromEntries(corpus.map(row => [row.id, row.en]));
@@ -251,16 +210,13 @@ function inspect(work, needsWriter = false) {
     errors.push(...validateTranslation(row.en, value, config, options).map(error => id + ': ' + error));
     for (const error of review?.errors ?? []) errors.push(id + ': ' + error);
     for (const warning of review?.warnings ?? []) warnings.push(id + ': ' + warning);
-    if (value !== value.normalize('NFC')) warnings.push(id + ': translation is not Unicode NFC normalized');
-    for (const token of row.tokens || []) {
-      const regex = new RegExp(escapeRegex(token), 'g');
-      if (matches(row.en, regex).length !== matches(value, regex).length) errors.push(id + ': literal token changed: ' + token);
-    }
+    const warning = normalizationWarning(value);
+    if (warning) warnings.push(id + ': ' + warning);
+    for (const error of validateLiteralTokens(row, value)) errors.push(id + ': ' + error);
     translations[id] = value;
   }
   for (const [id, error] of adapter?.reviewEdits?.(corpus, edits) ?? []) errors.push(id + ': ' + error);
-  const pending = manifest.find(batch => batch.ids.some(id => !edits.has(id)));
-  const nextBatch = pending ? { name: pending.name, missing: pending.ids.filter(id => !edits.has(id)).length } : null;
+  const nextBatch = summarizeNextBatch(manifest, edits, byId);
   const result = { total: expected.size, translated: edits.size, errors, warnings, nextBatch, translations, corpus, manifest,
     language: project.source_language, engineManifest: source?.engineManifest };
   return { result, adapter, source };
@@ -418,9 +374,10 @@ const HELP_TEXT = [
   '  extract-mv <project> <www-directory>           Legacy alias for: extract-engine <project> mv <www-directory>',
   '  inspect-unity <file.assets>                    List matching JSON TextAssets in a Unity .assets file',
   '  batch <project>                                Split corpus.jsonl into scene-ordered batches in B/',
-  '  append-batch <project> <bNNN_type.jsonl>       Append verified custom-adapter rows as a new batch',
+  '  append-batch <project> <bNNN_type.jsonl>       Append reviewed WOLF RPG or custom-adapter rows as a new batch',
   '  export-dialogue <project>                      Export source dialogue transcript to dialogue.source.txt',
   '  status <project>                               Show translation progress, next batch, and QA diagnostics',
+  '  diff <project> [batch]                         Show net translation changes across edit revisions',
   '  check <project>                                Run full QA and exit nonzero on errors',
   '  finalize <project>                             Run QA and write final.json (and dialogue.txt if dialogue exists)',
   '  rebuild <project>                              Rebuild output from an up-to-date final.json',
@@ -446,9 +403,9 @@ async function main() {
     return { output: HELP_TEXT, raw: true };
   }
   const arity = { init: 2, extract: 2, 'extract-mv': 2, 'extract-engine': 3, 'inspect-unity': 1, batch: 1, 'append-batch': 2, 'export-dialogue': 1, check: 1, status: 1,
-    finalize: 1, rebuild: 1, build: 1, 'prune-builds': extra === '--apply' ? 2 : 1, doctor: 0 };
+    diff: extra === undefined ? 1 : 2, finalize: 1, rebuild: 1, build: 1, 'prune-builds': extra === '--apply' ? 2 : 1, doctor: 0 };
   if (!Object.hasOwn(arity, command) || argv.slice(1).length !== arity[command]) {
-    fail('Usage: workflow.mjs [--json] init <slug> <source-language> | extract <project> <flat-json> | extract-engine <project> <engine> <source-directory> | extract-mv <project> <www-directory> | inspect-unity <file.assets> | append-batch <project> <bNNN_type.jsonl> | prune-builds <project> [--apply] | batch|export-dialogue|check|status|finalize|rebuild|build <project> | doctor');
+    fail('Usage: workflow.mjs [--json] init <slug> <source-language> | extract <project> <flat-json> | extract-engine <project> <engine> <source-directory> | extract-mv <project> <www-directory> | inspect-unity <file.assets> | append-batch <project> <bNNN_type.jsonl> | diff <project> [batch] | prune-builds <project> [--apply] | batch|export-dialogue|check|status|finalize|rebuild|build <project> | doctor');
   }
   if (command === 'doctor') {
     const report = runDoctor();
@@ -471,6 +428,16 @@ async function main() {
     case 'export-dialogue': output = exportDialogue(work); break;
     case 'check': { const { total, translated, warnings } = checked(work).result; output = { total, translated, errors: 0, warnings: warnings.length, first_warnings: warnings.slice(0, 10) }; break; }
     case 'status': { const { total, translated, errors, warnings, nextBatch } = inspectProject(work); output = { total, translated, next_batch: nextBatch, errors: errors.length, first_errors: errors.slice(0, 10), warnings: warnings.length, first_warnings: warnings.slice(0, 10) }; break; }
+    case 'diff': {
+      const changes = diffEdits(work, extra);
+      output = jsonOutput ? changes : changes.map(({ id, batch, en, scene, speaker, from, to }) => [
+        [batch, id, scene, speaker].filter(Boolean).join(' | '),
+        '  Source: ' + JSON.stringify(en),
+        '- ' + from.file + ': ' + JSON.stringify(from.vi),
+        '+ ' + to.file + ': ' + JSON.stringify(to.vi)
+      ].join('\n')).join('\n\n') || 'No net translation changes.';
+      break;
+    }
     case 'finalize': output = finalize(work); break;
     case 'rebuild': output = rebuild(work); break;
     case 'build': output = build(work); break;

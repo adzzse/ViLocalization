@@ -12,6 +12,7 @@ import { publishPatch } from './patch.mjs';
 import { resolvePython } from './python-runtime.mjs';
 import { extractRpgMaker, loadMv, rebuildMv, reviewMv } from './rpg_maker_mv.mjs';
 
+// load runs during QA. Writers verify the inputs needed for engine readback.
 function patchAdapter(id, { write, ...hooks }) {
   return {
     id, ...hooks,
@@ -64,13 +65,25 @@ function wolfCommand(args, input) {
   return JSON.parse(result.stdout);
 }
 
+const flatJsonAdapter = {
+  id: 'flat-json',
+  extract: flatJson.extractFlatJson,
+  load: flatJson.load,
+  build: (work, source, { translations }) => flatJson.build(work, source, translations)
+};
+export const extractFlatJson = flatJsonAdapter.extract;
+
 const adapters = [
-  { id: 'flat-json', load: flatJson.load, build: (work, source, { translations }) => flatJson.build(work, source, translations) },
+  flatJsonAdapter,
   rpgMaker('mv'),
   rpgMaker('mz'),
   patchAdapter('wolf-rpg', {
     command: 'wolf-rpg',
+    allowsAppendBatch: true,
     extract: (work, root) => wolfCommand(['extract', work, root]),
+    validateAppend(work, additions) {
+      wolfCommand(['validate-append', work], JSON.stringify(additions));
+    },
     reviewEdits(corpus, edits) {
       const pairs = corpus.filter(row => edits.has(row.id)).map(row => [row.id, row.en, edits.get(row.id)]);
       return pairs.length ? wolfCommand(['check-text'], JSON.stringify(pairs)) : [];
