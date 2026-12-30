@@ -1,5 +1,6 @@
 """Bridge the pinned Game-translation-skill tool to ViLocalization patches."""
 
+import ast
 from contextlib import nullcontext
 import json
 import os
@@ -151,6 +152,65 @@ def source_compatibility(manifest, game):
     return dict(sources)
 
 
+def renpy_string_pairs(source):
+    from game_translation.formats.renpy import TRANSLATE, statements
+
+    strings_indent = None
+    old = None
+    for statement in statements(source):
+        code = statement.code.strip()
+        if not code:
+            continue
+        if strings_indent is not None and statement.indent <= strings_indent:
+            if old is not None:
+                raise ValueError("Ren'Py old string is missing its new value.")
+            strings_indent = None
+        if strings_indent is None:
+            header = TRANSLATE.fullmatch(code)
+            if header and header.group(2) == "strings":
+                strings_indent = statement.indent
+            continue
+        if len(statement.literals) != 1:
+            raise ValueError("Expected a single Ren'Py translation string literal.")
+        literal, = statement.literals
+        if code.startswith("old ") and old is None:
+            old = literal
+        elif code.startswith("new ") and old is not None:
+            yield old, literal
+            old = None
+        else:
+            raise ValueError("Expected a Ren'Py old/new string pair.")
+    if old is not None:
+        raise ValueError("Ren'Py old string is missing its new value.")
+
+
+def write_renpy_string_literals(path, entries, translations):
+    from game_translation.storage import read_file, write_file
+
+    source = read_file(path)
+    expected = {entry["path"][2]: translations[entry["task_id"]]
+                for entry in entries if entry["path"][0] == "string"}
+    pairs = list(renpy_string_pairs(source))
+    if len(pairs) != len(expected) or {old.value(): new.value() for old, new in pairs} != expected:
+        raise ValueError("Ren'Py translation string pairs do not match the source index and translations.")
+
+    # The upstream overlay uses the say lexer for its generated literals.
+    # Ren'Py evaluates old/new with Python, including for the lookup keys.
+    pieces, cursor = [], 0
+    for old, new in pairs:
+        key = old.value()
+        for literal, value in ((old, key), (new, expected[key])):
+            pieces.extend((source[cursor:literal.start], json.dumps(value, ensure_ascii=False)))
+            cursor = literal.end
+    pieces.append(source[cursor:])
+    if pairs:
+        write_file(path, "".join(pieces))
+        actual = {ast.literal_eval(old.token): ast.literal_eval(new.token)
+                  for old, new in renpy_string_pairs(read_file(path))}
+        if actual != expected:
+            raise ValueError("Ren'Py Python string literal readback failed.")
+
+
 def build(snapshot, staging, work, translations):
     from game_translation import build as build_copy
     from game_translation.project import load_project
@@ -200,6 +260,7 @@ def build(snapshot, staging, work, translations):
         raise
     source_compatibility(manifest, game)
     if renpy:
+        write_renpy_string_literals(safe_join(output, RENPY_OVERLAY), entries, translations)
         return {"files": [RENPY_OVERLAY], "compatibility": compatibility}
 
     # Upstream serializers may change bytes even when a selected value is
