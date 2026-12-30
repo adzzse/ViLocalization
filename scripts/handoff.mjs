@@ -10,6 +10,48 @@ function tsvField(value) {
   return /["\t\r\n]/.test(text) ? '"' + text.replaceAll('"', '""') + '"' : text;
 }
 
+function rowContext(row) {
+  return row.kind === 'text'
+    ? row.group || row.scene || String(row.key || row.id).replace(/^t:/, '').split(/[_/]/)[0]
+    : row.scene;
+}
+
+export function readHandoffTable(file) {
+  const bytes = fs.readFileSync(file);
+  let text;
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) {
+    try { text = new TextDecoder('utf-16le', { fatal: true }).decode(bytes); }
+    catch { fail('Invalid UTF-16LE TSV. Save the sheet again as Unicode Text or UTF-8 TSV.'); }
+  } else {
+    text = decodeUtf8(bytes);
+  }
+  const cell = /("(?:[^"]|"")*"|[^"\t\r\n][^\t\r\n]*|)(\t|\r\n|\r|\n|$)/y;
+  const records = [];
+  let record = [];
+  let position = 0;
+  while (position < text.length || record.length) {
+    cell.lastIndex = position;
+    const match = cell.exec(text);
+    if (!match) fail('Invalid TSV syntax at record ' + (records.length + 1) + '.');
+    const [, raw, separator] = match;
+    record.push(raw.startsWith('"') ? raw.slice(1, -1).replaceAll('""', '"') : raw);
+    position = cell.lastIndex;
+    if (separator !== '\t') {
+      records.push(record);
+      record = [];
+    }
+  }
+  const header = records.shift();
+  if (header?.length !== columns.length || new Set(header).size !== columns.length ||
+      columns.some(name => !header.includes(name))) fail('Expected TSV columns: ' + columns.join(', ') + '.');
+  const [idColumn, sourceColumn, translationColumn] = ['id', 'source', 'vi'].map(name => header.indexOf(name));
+  return records.flatMap((fields, index) => {
+    if (fields.every(field => field === '')) return [];
+    if (fields.length !== columns.length || !fields[idColumn]) fail('Invalid TSV data at record ' + (index + 2) + '.');
+    return [{ id: fields[idColumn], source: fields[sourceColumn], vi: fields[translationColumn] }];
+  });
+}
+
 function optionalFile(file) {
   try { return fs.readFileSync(file); }
   catch (error) {
@@ -81,10 +123,7 @@ export function writeHandoff(work, output, corpus, manifest, edits) {
       const lines = [columns.join('\t')];
       for (const id of batch.ids) {
         const row = byId.get(id);
-        const context = row.kind === 'text'
-          ? row.group || row.scene || String(row.key || row.id).replace(/^t:/, '').split(/[_/]/)[0]
-          : row.scene;
-        lines.push([id, context, row.speaker, row.en, edits.get(id) ?? ''].map(tsvField).join('\t'));
+        lines.push([id, rowContext(row), row.speaker, row.en, edits.get(id) ?? ''].map(tsvField).join('\t'));
       }
       fs.writeFileSync(path.join(translation, batch.name + '.tsv'), '\uFEFF' + lines.join('\r\n') + '\r\n');
       rows += batch.ids.length;
@@ -100,4 +139,20 @@ export function writeHandoff(work, output, corpus, manifest, edits) {
   } finally {
     fs.rmSync(stage, { recursive: true, force: true });
   }
+}
+
+export function compactModelTsv(corpus, batch) {
+  const byId = new Map(corpus.map(row => [row.id, row]));
+  const escape = value => String(value ?? '').replaceAll('\\', '\\\\')
+    .replaceAll('\t', '\\t').replaceAll('\r', '\\r').replaceAll('\n', '\\n');
+  const lines = [columns.join('\t')];
+  let previous;
+  for (const id of batch.ids) {
+    const row = byId.get(id);
+    const context = String(rowContext(row) ?? '');
+    const scene = context === previous ? '' : context ? escape(context) : '\\N';
+    previous = context;
+    lines.push([escape(id), scene, escape(row.speaker), escape(row.en), ''].join('\t'));
+  }
+  return lines.join('\n') + '\n';
 }

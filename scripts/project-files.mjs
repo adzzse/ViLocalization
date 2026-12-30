@@ -35,13 +35,14 @@ function renameWithRetry(source, target) {
   }
 }
 
-export function write(file, value) {
+export function write(file, value, { replace = true } = {}) {
   const staging = fs.mkdtempSync(path.join(path.dirname(file), '.write-'));
   let failure;
   try {
     const temp = path.join(staging, path.basename(file));
     fs.writeFileSync(temp, value, { flag: 'wx' });
-    renameWithRetry(temp, file);
+    if (replace) renameWithRetry(temp, file);
+    else fs.linkSync(temp, file);
   } catch (error) {
     failure = error;
   }
@@ -57,7 +58,7 @@ export function withExtractionLock(work, extract) {
   const lock = path.join(work, '.engine-extract-lock');
   try { fs.mkdirSync(lock); }
   catch (error) {
-    if (error.code === 'EEXIST') throw new Error('Source extraction already running or interrupted, or an append-batch operation holds the lock. See docs/workflow.md.');
+    if (error.code === 'EEXIST') throw new Error('Source extraction already running or interrupted, or a corpus/edit import holds the lock. See docs/workflow.md.');
     throw error;
   }
   try { return extract(); }

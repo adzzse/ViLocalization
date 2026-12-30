@@ -50,7 +50,24 @@ node scripts/workflow.mjs --json export-handoff projects/my-game D:/handoff/my-g
 
 The default folder is `projects/my-game/handoff/`. Choose a new destination for a later export. Each package contains a copy of `SPEC.md` and one UTF-8 TSV with BOM per batch under `translation/`. The exporter fills `vi` from the current revisions and includes a transcript and glossary when they contain data. If the spec is blank or contains template placeholders, the command reports a warning and still exports the package.
 
-In Excel or Google Sheets, import the TSV with tab as the delimiter and the columns treated as text. Keep `id` and `source` as supplied and enter translations in `vi`. The exported source values preserve tabs, quotes, and line breaks inside cells. The current CLI supports exporting this package. QA and build still read translation revisions from `E/`.
+In Excel or Google Sheets, import the TSV with tab as the delimiter and the columns treated as text. Keep `id` and `source` as supplied and enter translations in `vi`. Return one TSV per batch. Rows and columns can be reordered with the headers and IDs intact.
+
+```powershell
+node scripts/workflow.mjs import-tsv projects/my-game "D:/handoff/b001_dialogue - Sheet1.tsv"
+node scripts/workflow.mjs import-tsv projects/my-game D:/handoff/review.tsv b001_dialogue
+```
+
+The optional batch name takes precedence over a standard batch filename. With a renamed file, the CLI can infer the batch from the IDs when they all belong to the same batch. The importer accepts UTF-8 TSV and Excel Unicode Text (tab-separated UTF-16LE with BOM). It checks the entire file before writing a revision under `E/`, skipping blank cells and unchanged translations. Source values must match the corpus exactly, including CRLF and LF inside cells.
+
+Spreadsheet conversion can strip leading zeros from IDs or change tabs and line breaks inside cells. Try a small batch containing those cases before handing off a full project. If the spreadsheet changes source data, keep the original TSV and copy back only the translated `vi` values by ID using an editor or TSV-aware tool. Use `status`, `diff`, and `check` to review the accepted revision before building.
+
+### Compact TSV for model trials
+
+```powershell
+node scripts/workflow.mjs export-model-tsv projects/my-game b001_dialogue b001_dialogue.compact.tsv
+```
+
+Omit the output filename to write TSV to standard output. The compact format uses five tab-separated columns with one physical line per occurrence. In the scene or group column, an empty cell inherits the previous row's context and `\N` explicitly clears it. The first row always sets its context. Escapes `\t`, `\r`, `\n` and `\\` represent literal characters inside fields. If you send a slice of a batch to a model, restore the first row's context from the preceding rows. Use the usual JSONL `id` and `vi` format for translated output. The existing `B/*.txt` remains the default input for model translation.
 
 ## Corpus and translations
 

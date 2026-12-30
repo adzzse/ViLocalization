@@ -5,8 +5,8 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { extractEngine, extractFlatJson, inspectUnity, projectAdapter } from './adapters.mjs';
-import { loadEdits } from './edits.mjs';
-import { writeHandoff } from './handoff.mjs';
+import { loadEdits, nextEditFile } from './edits.mjs';
+import { compactModelTsv, readHandoffTable, writeHandoff } from './handoff.mjs';
 import { pruneBuilds } from './preview-builds.mjs';
 import { decodeUtf8, fail, json, readJson, readRows, withExtractionLock, write } from './project-files.mjs';
 import { compileQaConfig, normalizationWarning, validateLiteralTokens, validateTranslation } from './qa.mjs';
@@ -286,6 +286,50 @@ function exportHandoff(work, output = path.join(work, 'handoff')) {
   return writeHandoff(work, output, rows, manifest, loadEdits(work, manifest));
 }
 
+function importTsv(work, input, batchName) {
+  const incoming = readHandoffTable(input);
+  return withExtractionLock(work, () => {
+    const { rows } = loadCorpus(work);
+    const { manifest } = loadManifest(work, rows);
+    const byId = new Map(rows.map(row => [row.id, row]));
+    const owners = new Map(manifest.flatMap(batch => batch.ids.map(id => [id, batch.name])));
+    const selected = batchName ?? /^(b\d+_(?:dialogue|choices|text))\.(?:tsv|txt)$/i.exec(path.basename(input))?.[1].toLowerCase();
+    const updates = new Map();
+    let inferred;
+    for (const { id, source, vi } of incoming) {
+      if (updates.has(id)) fail('Duplicate TSV ID: ' + id);
+      const owner = owners.get(id);
+      if (!owner) fail('Unknown or unbatched TSV ID: ' + id);
+      if (inferred && inferred !== owner) fail('TSV contains IDs from multiple batches.');
+      inferred = owner;
+      if (source !== byId.get(id).en) fail('TSV source differs from corpus for ID: ' + id);
+      updates.set(id, vi);
+    }
+    const batch = manifest.find(entry => entry.name === (selected ?? inferred));
+    if (!batch) fail(selected ? 'Unknown batch: ' + selected : 'Cannot infer batch from TSV. Specify the batch name.');
+    if (inferred && inferred !== batch.name) fail('TSV IDs do not belong to batch: ' + batch.name);
+    const edits = loadEdits(work, manifest);
+    const changes = [];
+    for (const id of batch.ids) {
+      const vi = updates.get(id);
+      if (vi?.trim() && vi !== edits.get(id)) changes.push({ id, vi });
+    }
+    const revision = changes.length ? nextEditFile(work, batch.name) : null;
+    if (revision) write(revision, changes.map(row => JSON.stringify(row) + '\n').join(''), { replace: false });
+    return { batch: batch.name, rows: incoming.length, changed: changes.length, revision };
+  });
+}
+
+function exportModelTsv(work, batchName, destination) {
+  const { rows } = loadCorpus(work);
+  const { manifest } = loadManifest(work, rows);
+  const batch = manifest.find(entry => entry.name === batchName);
+  if (!batch) fail('Unknown batch: ' + batchName);
+  const output = compactModelTsv(rows, batch);
+  if (destination) write(destination, output, { replace: false });
+  return output;
+}
+
 function writeFinal(work, result, report) {
   write(path.join(work, 'final.json'), json(result.translations));
   const summary = { entries: Object.keys(result.translations).length, errors: 0 };
@@ -387,6 +431,8 @@ const HELP_TEXT = [
   '  append-batch <project> <bNNN_type.jsonl>       Append reviewed WOLF RPG or custom-adapter rows as a new batch',
   '  export-dialogue <project>                      Export source dialogue transcript to dialogue.source.txt',
   '  export-handoff <project> [output-dir]          Export the spec and editable TSV batches for translators',
+  '  import-tsv <project> <batch-file> [batch]      Import changed translations as a new edit revision',
+  '  export-model-tsv <project> <batch> [file]      Export one compact source batch for model trials',
   '  status <project>                               Show translation progress, next batch, and QA diagnostics',
   '  diff <project> [batch]                         Show net translation changes across edit revisions',
   '  check <project>                                Run full QA and exit nonzero on errors',
@@ -415,9 +461,10 @@ async function main() {
   }
   const arity = { init: 2, extract: 2, 'extract-mv': 2, 'extract-engine': 3, 'inspect-unity': 1, batch: 1, 'append-batch': 2, 'export-dialogue': 1, check: 1, status: 1,
     'export-handoff': extra === undefined ? 1 : 2, diff: extra === undefined ? 1 : 2,
+    'import-tsv': source === undefined ? 2 : 3, 'export-model-tsv': source === undefined ? 2 : 3,
     finalize: 1, rebuild: 1, build: 1, 'prune-builds': extra === '--apply' ? 2 : 1, doctor: 0 };
   if (!Object.hasOwn(arity, command) || argv.slice(1).length !== arity[command]) {
-    fail('Usage: workflow.mjs [--json] init <slug> <source-language> | extract <project> <flat-json> | extract-engine <project> <engine> <source-directory> | extract-mv <project> <www-directory> | inspect-unity <file.assets> | append-batch <project> <bNNN_type.jsonl> | export-handoff <project> [output-dir] | diff <project> [batch] | prune-builds <project> [--apply] | batch|export-dialogue|check|status|finalize|rebuild|build <project> | doctor');
+    fail('Usage: workflow.mjs [--json] init <slug> <source-language> | extract <project> <flat-json> | extract-engine <project> <engine> <source-directory> | extract-mv <project> <www-directory> | inspect-unity <file.assets> | append-batch <project> <bNNN_type.jsonl> | export-handoff <project> [output-dir] | import-tsv <project> <batch-file> [batch] | export-model-tsv <project> <batch> [file] | diff <project> [batch] | prune-builds <project> [--apply] | batch|export-dialogue|check|status|finalize|rebuild|build <project> | doctor');
   }
   if (command === 'doctor') {
     const report = runDoctor();
@@ -439,6 +486,14 @@ async function main() {
     case 'append-batch': output = appendBatch(work, path.resolve(extra)); break;
     case 'export-dialogue': output = exportDialogue(work); break;
     case 'export-handoff': output = exportHandoff(work, extra === undefined ? undefined : path.resolve(extra)); break;
+    case 'import-tsv': output = importTsv(work, path.resolve(extra), source); break;
+    case 'export-model-tsv': {
+      const file = source === undefined ? undefined : path.resolve(source);
+      const tsv = exportModelTsv(work, extra, file);
+      if (file === undefined && !jsonOutput) return { output: tsv, raw: true };
+      output = file === undefined ? { batch: extra, tsv } : { batch: extra, output: file };
+      break;
+    }
     case 'check': { const { total, translated, warnings } = checked(work).result; output = { total, translated, errors: 0, warnings: warnings.length, first_warnings: warnings.slice(0, 10) }; break; }
     case 'status': { const { total, translated, errors, warnings, nextBatch } = inspectProject(work); output = { total, translated, next_batch: nextBatch, errors: errors.length, first_errors: errors.slice(0, 10), warnings: warnings.length, first_warnings: warnings.slice(0, 10) }; break; }
     case 'diff': {
@@ -462,7 +517,7 @@ async function main() {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const result = await main();
-    if (result.raw) console.log(result.output);
+    if (result.raw) process.stdout.write(result.output.endsWith('\n') ? result.output : result.output + '\n');
     else if (result.jsonOutput) console.log(JSON.stringify(result.output, null, 2));
     else console.log(result.output);
   }
