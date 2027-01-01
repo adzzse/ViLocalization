@@ -99,7 +99,8 @@ Lựa chọn đã duyệt ở mục 6 được ưu tiên nếu khác với đề
 - Dịch đủ ID trong phạm vi đã duyệt và ghi rõ phần chưa thể xác minh.
 - Xử lý lỗi kỹ thuật, kiểm tra thuật ngữ đã khóa, giải quyết vấn đề xưng hô hoặc ghi ngoại lệ có bằng chứng.
 - Hoàn thành mức hiệu đính đã chọn, báo cáo riêng từng lớp chất lượng và đọc lại gói đầu ra.
-- Chỉ playtest trên bản sao sau khi dịch đủ phạm vi và có lựa chọn cho phép. Cài đặt hoặc phát hành cần yêu cầu riêng.
+- Chỉ playtest trên bản sao khi đã dịch đủ phạm vi và được duyệt. Cài đặt theo lựa chọn riêng ở mục 6.
+- Nếu được duyệt cài đặt, đóng game, sao lưu và xác minh các tệp cần thay trước khi cài, sau đó kiểm tra tệp đã cài và ghi cách khôi phục. Phát hành cần yêu cầu riêng.
 
 ## 6. Các quyết định cần người dùng duyệt
 

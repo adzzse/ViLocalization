@@ -20,6 +20,8 @@ specCommand(work, 'spec-render');
 const proposal = specCommand(work, 'spec-check');
 assert.equal(proposal.approved, false);
 assert.equal(proposal.playtest, null);
+assert.equal(proposal.install, null);
+assert.deepEqual(proposal.questions.slice(-2).map(q => [q.key, q.recommend]), [['playtest', 'b'], ['install', 'a']]);
 assert.equal(proposal.level, spec.preferences.review);
 console.log(path.join(work, 'SPEC.md'));
 fs.copyFileSync(path.join(ROOT, 'examples/flat-json/b001_text.part01.jsonl'), path.join(work, 'E/b001_text.part01.jsonl'));

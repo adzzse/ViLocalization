@@ -72,5 +72,5 @@
       "recommend": "a"
     }
   },
-  "playtestRecommend": "b"
+  "installReason": "Mẫu này chỉ có dữ liệu JSON. Cần xác định đúng bản game và đường nạp để sao lưu và cài an toàn."
 }

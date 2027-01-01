@@ -6,7 +6,7 @@ Every new game uses the same [Vietnamese template](../templates/game/SPEC.md). I
 
 `init` copies [translation-preferences.json](../translation-preferences.json) into the project's `spec.json` under `preferences`. Edit the shared file for future projects and the snapshot for a game-specific proposal. Changes to global defaults do not rewrite prior approvals. The latest explicit user request takes priority, followed by approved project decisions, shared preferences and agent suggestions. Seek approval for changed scope or delivery choices. Shared preferences never grant permission to open a game, change Preferences UI, install, or publish.
 
-Keep `review` at `standard` by default. Offer `basic` for a limited pass and `deep` for a second independent full read and deeper editing. Use `reviewReason` to explain a project-specific recommendation. Keep playtesting a separate Yes/No choice. Set `playtestRecommend` to `a` or `b` and give the game-specific reason in `playtestReason`.
+Keep `review` at `standard` by default. Offer `basic` for a limited pass and `deep` for a second independent full read and deeper editing. Use `reviewReason` to explain a project-specific recommendation. Always include the method for adding Vietnamese, playtesting (default No), and backup with installation (default Yes). The renderer supplies both Yes/No questions and their default recommendations. Use `playtestReason` and `installReason` for project-specific reasons. These recommendations leave both decisions pending until approval.
 
 ## Prepare and present
 
@@ -16,7 +16,7 @@ Run commands from the repository root. Replace P with a project directory prepar
 2. The renderer counts nonblank corpus IDs, exact repeated sources after the first, Unicode code points, detected tokens, distinct speaker codes and scenes, and existing nonempty vi values. These are inventory indicators. Confirm the meaning of inherited vi values and unextracted sources separately. Add `inventory` rows as [group, nonnegative count or null, status]. Detail rows do not increase the total. Identify menus, names, items, skills, quests, journals, generated notices, subtitles and embedded text when relevant. Label overlapping counts, exclusions and unknowns.
 3. For a reference translation, give coverage, sample size, scenes, pass ratio, meaning, naturalness, voice, terminology, technical defects, example and reuse recommendation. Avoid extrapolating a small sample. Document loading, fonts, readback, fallback, restarts, UI and save effects. Use `risks` rows [risk, severity, mitigation]. Keep commands and hashes in ENGINE.md.
 4. Adjust the proposed policy to the game's setting. In `examples`, cite a few names, roles, idioms or source IDs. Do not start translating the pilot. Distinguish configurable roles from defaults. Account for gender, aliases, honorifics, units, money, dates, sound effects, wordplay and terms players need to look up. Keep routine technical decisions with the agent.
-5. Fill `questions.scope`, `questions.locale` and `questions.style`. Each needs `reason` explaining the recommendation, at least two distinct `options` in letter order and one lowercase `recommend` letter. Where only one method is feasible, offer deferring that change or limiting the scope instead of inventing support. Review and playtest are generated automatically.
+5. Fill `questions.scope`, `questions.locale` and `questions.style`. Each needs `reason` explaining the recommendation, at least two distinct `options` in letter order and one lowercase `recommend` letter. Where only one method is feasible, offer deferring that change or limiting the scope instead of inventing support. Explain how to enable Vietnamese for each locale option, including any replaced language, settings changes and fallback. Review, playtest and backup with installation are generated automatically.
 6. Leave unrelated conditional questions null. Use the same question structure for applicable keys below. The renderer fixes their order. Ask only about choices that materially affect the user. Do not ask again about preferences already settled for this game.
 
 | Key | When to include |
@@ -42,11 +42,13 @@ Only present a passing proposal. Link SPEC.md and dialogue.source.txt, or the ba
 ## Record approval
 
 ```sh
-node scripts/workflow.mjs spec-approve P "1a 2a 3a 4b 5b"
+node scripts/workflow.mjs spec-approve P "1a 2a 3a 4b 5b 6a"
 node scripts/workflow.mjs spec-check P --approved
 ```
 
-The codes illustrate the five-question layout only. Use the actual choices for the current proposal. The agent records consent from the conversation. The command does not independently authenticate consent. Inspect `approved`, `level`, `playtest` and `ui`. A null or false value grants no action. Approval of a language slot alone never authorizes changing the settings screen. Record the date, scope and selected outcomes in PROGRESS.md. Carry the approved rules into STYLE_GUIDE.md, glossary.tsv, relationships.md, relationships.tsv and character_bible.md. Keep technical details in ENGINE.md.
+The codes illustrate the six-question layout only. Use the actual choices for the current proposal. The agent records consent from the conversation. The command does not independently authenticate consent. Inspect `approved`, `level`, `playtest`, `install` and `ui`. A null or false value grants no action. Approval of a language slot alone never authorizes changing the settings screen. Record the date, scope and selected outcomes in PROGRESS.md. Carry the approved rules into STYLE_GUIDE.md, glossary.tsv, relationships.md, relationships.tsv and character_bible.md. Keep technical details in ENGINE.md.
+
+An approved `install: true` authorizes backup and installation of the verified patch for the approved game version. Keep the game closed, verify the destination and backup before replacing files, record new paths for rollback, then verify installed hashes. If the backup cannot be verified, stop before replacement. With No, deliver the package and instructions only. Installation never authorizes launching the game or publishing the patch. Playtesting on a copy never authorizes modifying the installed game.
 
 Check approval before the pilot and writing translations to E. The check compares the entire generated document, allowing CRLF or LF, and binds the approval to the proposal and corpus. Update spec.json and render again for changed inputs. Reconcile any earlier decisions and seek approval for the revised proposal. The renderer backs up manual Markdown changes in a sibling SPEC.manual-*.md file. Inspect the backup and transfer any intended changes to the data file. Never edit generated approval or hash fields manually.
 

@@ -6,13 +6,15 @@ import { decodeUtf8, fail, json, readJson, readRows, write } from './project-fil
 const template = () => decodeUtf8(fs.readFileSync(new URL('../templates/game/SPEC.md', import.meta.url))).replaceAll('\r\n', '\n');
 const levels = { basic: 'Cơ bản', standard: 'Tiêu chuẩn', deep: 'Chuyên sâu' };
 const titles = {
-  scope: 'Phạm vi Việt hóa', locale: 'Phương án nạp tiếng Việt', style: 'Định hướng bản dịch',
+  scope: 'Phạm vi Việt hóa', locale: 'Thêm tiếng Việt vào game bằng cách nào?', style: 'Định hướng bản dịch',
   source: 'Ngôn ngữ nguồn', existing: 'Bản Việt hóa hiện có', previous: 'Bản dịch phiên bản trước',
   names: 'Tên riêng và thuật ngữ', address: 'Xưng hô và vai tùy chỉnh', honorifics: 'Kính ngữ và hậu tố',
   tone: 'Sắc thái ngôn ngữ', media: 'Ảnh và video', replace: 'Ô ngôn ngữ bị thay thế',
   ui: 'Thêm tùy chọn Tiếng Việt vào giao diện', review: 'Mức hiệu đính',
-  playtest: 'Playtest trên bản sao sau khi dịch đủ phạm vi',
+  playtest: 'Playtest trên bản sao sau khi dịch đủ phạm vi?',
+  install: 'Sao lưu và cài bản Việt hóa vào game?',
 };
+const automatic = ['review', 'playtest', 'install'];
 const required = ['scope', 'locale', 'style'];
 const computed = new Set(['inventory', 'total', 'characters', 'duplicates', 'tokens', 'speakers', 'coverage',
   'risks', 'level', 'status', 'questions']);
@@ -25,9 +27,9 @@ export function initSpec(work, language) {
   const fields = Object.fromEntries(slots().filter(k => !computed.has(k) && !k.startsWith('pref.')).map(k => [k, '']));
   fields.source = language;
   const preferences = readJson(new URL('../translation-preferences.json', import.meta.url));
-  const questions = Object.fromEntries(Object.keys(titles).filter(k => !['review', 'playtest'].includes(k))
+  const questions = Object.fromEntries(Object.keys(titles).filter(k => !automatic.includes(k))
     .map(k => [k, required.includes(k) ? empty() : null]));
-  const data = { fields, preferences, inventory: [], risks: [], questions, reviewReason: '', playtestRecommend: 'a', playtestReason: '' };
+  const data = { fields, preferences, inventory: [], risks: [], questions, reviewReason: '', playtestReason: '', installReason: '' };
   write(path.join(work, 'spec.json'), json(data), { replace: false });
 }
 
@@ -68,15 +70,16 @@ function decisions(data) {
   const { questions, preferences } = data;
   if (!Object.hasOwn(levels, preferences.review)) fail('Use basic, standard or deep for preferences.review.');
   for (const k of Object.keys(questions)) {
-    if (!Object.hasOwn(titles, k) || ['review', 'playtest'].includes(k)) fail('Unknown question: ' + k);
+    if (!Object.hasOwn(titles, k) || automatic.includes(k)) fail('Unknown question: ' + k);
   }
   const values = { ...questions,
     review: { options: Object.values(levels), recommend: letters[Object.keys(levels).indexOf(preferences.review)],
       reason: data.reviewReason || 'Mức đề xuất theo sở thích dịch thuật của dự án. Xem khối lượng từng mức ở mục 5.' },
     playtest: { options: ['Có, thử trên bản sao sau khi dịch đủ phạm vi.', 'Không, chỉ kiểm tra tĩnh và gói đầu ra.'],
-      recommend: data.playtestRecommend, reason: data.playtestReason || (data.playtestRecommend === 'b' ?
-        'Chỉ đề xuất kiểm tra tĩnh trong đợt này. Các hành vi ở mục 3.1 sẽ còn chờ xác minh.' :
-        'Cần kiểm tra thực tế các hành vi ghi ở mục 3.1.') },
+      recommend: 'b', reason: data.playtestReason || 'Có thể kiểm tra gói mà không mở game. Các hành vi ở mục 3.1 sẽ còn chờ xác minh.' },
+    install: { options: ['Có, sao lưu và xác minh bản gốc trước khi cài gói đã kiểm tra vào game.',
+      'Không, chỉ bàn giao gói và hướng dẫn cài đặt.'],
+      recommend: 'a', reason: data.installReason || 'Có thể dùng bản Việt hóa ngay và khôi phục các tệp gốc khi cần.' },
   };
   return Object.entries(titles).flatMap(([key, title]) => {
     const q = values[key];
@@ -178,6 +181,7 @@ export function specCommand(work, command, argument, corpus) {
     presentation: approval ? undefined : presentation,
     level: approval ? Object.keys(levels)[letters.indexOf(approval.answers.review)] : data.preferences.review,
     ui: approval?.answers.ui ? approval.answers.ui === 'a' : null,
+    install: approval ? approval.answers.install === 'a' : null,
     playtest: approval ? approval.answers.playtest === 'a' : null, questions };
 }
 
