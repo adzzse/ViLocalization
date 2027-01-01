@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { decodeUtf8, fail } from './project-files.mjs';
+import { fileURLToPath } from 'node:url';
+import { decodeUtf8, fail, readJson } from './project-files.mjs';
 
 const fold = value => value.normalize('NFC').toLowerCase();
 const list = value => (value ?? '').split('|').map(x => x.trim()).filter(Boolean);
@@ -23,6 +24,36 @@ export function table(work, name, required) {
     if (values.length > keys.length || !required.every(k => row[k])) fail(name + ':' + (i + 2) + ': invalid entry');
     return [row];
   });
+}
+
+const labelKey = value => fold(value.trim()).replace(/\s+/gu, ' ');
+const sharedRoot = fileURLToPath(new URL('../glossaries/', import.meta.url));
+
+export function effectiveGlossary(work, corpus) {
+  const { adapter } = readJson(path.join(work, 'project.json'));
+  const sources = ['ui', 'gameplay'];
+  if (['renpy', 'renpy-game'].includes(adapter) || corpus.some(r => /\.rpyc?$/iu.test(r.file))) sources.push('renpy');
+  const labels = new Map();
+  const phrases = [];
+  for (const origin of [...sources, 'project']) {
+    const local = origin === 'project';
+    const entries = table(local ? work : sharedRoot, local ? 'glossary.tsv' : origin + '.tsv', ['source', 'vi']);
+    for (const entry of entries) {
+      if (entry.match && !['label', 'phrase'].includes(entry.match)) fail('Invalid match: ' + entry.source);
+      const variants = [entry.source, ...list(entry.aliases)];
+      const isLabel = !local || ['ui', 'menu', 'settings', 'action'].includes(entry.category) ||
+        variants.some(v => labels.has(labelKey(v)));
+      const match = entry.match || (isLabel ? 'label' : 'phrase');
+      const term = { ...entry, match, origin };
+      if (match === 'phrase') phrases.push(term);
+      for (const variant of variants) {
+        const key = labelKey(variant);
+        if (match === 'phrase') labels.delete(key);
+        else labels.set(key, { ...term, source: variant, aliases: '' });
+      }
+    }
+  }
+  return [...phrases, ...labels.values()];
 }
 
 // Static hints only. Never evaluate game expressions or guess between repeated lines.
@@ -141,24 +172,27 @@ export function audit(rows, terms, relationships, only, checked = new Set()) {
   const add = (row, layer, rule, detail) => issues.push({ id: row.id, layer, rule, detail });
   if (!only || only === 'duplicates') duplicateChecks(rows, add);
   if (!only || only === 'terms') {
+    const labels = group(rows, row => row.ui === true || (row.kind === 'text' && row.ui !== false && !row.speaker)
+      ? labelKey(row.en) : null);
     for (const term of terms) {
+      const label = term.match === 'label';
       const variants = [term.source, ...list(term.aliases)];
       const sources = variants.map(s => phrase(s));
       const exact = variants.map(s => phrase(s, true));
       const target = phrase(term.vi, term.policy === 'keep');
       const forbidden = list(term.forbidden).map(s => phrase(s));
       if (term.policy && !['keep', 'translate', 'context'].includes(term.policy)) fail('Invalid policy: ' + term.source);
-      for (const row of rows) {
+      for (const row of label ? labels.get(labelKey(term.source)) ?? [] : rows) {
         const source = row.en.normalize('NFC');
-        if (!sources.some(re => re.test(source))) continue;
+        if (!label && !sources.some(re => re.test(source))) continue;
         checked.add('terms');
         const vi = row.vi.normalize('NFC');
         const bad = forbidden.some(re => re.test(vi));
-        const missing = !target.test(vi);
+        const missing = label ? labelKey(vi) !== labelKey(term.vi) || (term.policy === 'keep' && !target.test(vi)) : !target.test(vi);
         if (!bad && !missing) continue;
-        const contextual = term.policy === 'context' || !exact.some(re => re.test(source));
+        const contextual = term.policy === 'context' || (!label && !exact.some(re => re.test(source)));
         const rule = contextual ? 'case-context' : bad ? 'forbidden' : 'term';
-        add(row, 'terms', rule, { source: term.source, expected: term.vi, context: term.context || term.note,
+        add(row, 'terms', rule, { source: term.source, expected: term.vi, context: term.context || term.note, origin: term.origin,
           priority: !contextual && term.locked === 'yes' ? 'high' : 'review' });
       }
     }

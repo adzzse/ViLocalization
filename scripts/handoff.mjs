@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import path from 'node:path';
 import { decodeUtf8, fail } from './project-files.mjs';
 import { specCommand } from './spec.mjs';
+import { effectiveGlossary } from './language-review.mjs';
 
 const columns = ['id', 'scene_or_group', 'speaker', 'source', 'vi'];
 
@@ -119,6 +120,7 @@ export function writeHandoff(work, output, corpus, manifest, edits, review) {
     const translation = path.join(stage, 'translation');
     fs.mkdirSync(translation);
     fs.writeFileSync(path.join(stage, 'SPEC.md'), spec);
+    fs.writeFileSync(path.join(stage, 'glossary.effective.json'), JSON.stringify(effectiveGlossary(project, corpus), null, 2) + '\n');
     if (specData) fs.writeFileSync(path.join(stage, 'spec.json'), specData);
     let rows = 0;
     for (const batch of manifest) {

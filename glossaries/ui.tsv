@@ -1,0 +1,47 @@
+source	vi	category	note	aliases
+New Game	Chơi mới	menu
+Continue	Tiếp tục	menu
+Start	Bắt đầu	menu
+Load Game	Tải bản lưu	menu
+Save Game	Lưu game	menu
+Gallery	Thư viện	menu	Chỉ menu xem nội dung đã mở khóa. Phân biệt phòng tranh trong truyện.
+Library	Thư viện	menu
+CG Gallery	Thư viện ảnh	menu
+Replay Gallery	Thư viện cảnh	menu
+Preferences	Cài đặt	menu		Settings
+About	Thông tin	menu
+Changelog	Nhật ký cập nhật	menu		Change Log
+Credits	Đội ngũ thực hiện	menu
+Extras	Nội dung bổ sung	menu
+Main Menu	Menu chính	menu
+Return	Trở lại	menu
+Back	Trở lại	menu	Điều hướng. Trong menu nhanh, kiểm tra xem nút có thực hiện Rollback hay không.
+Quit	Thoát	menu		Exit
+Save	Lưu	action
+Load	Tải	action	Nút ngắn. Dùng Tải bản lưu cho màn chọn bản lưu.
+Reload	Tải lại	action
+Quick Save	Lưu nhanh	action		Quicksave
+Quick Load	Tải nhanh	action		Quickload
+Auto Save	Tự động lưu	action		Autosave
+History	Lịch sử	menu
+Dialogue History	Lịch sử hội thoại	menu
+Skip	Bỏ qua	action
+Auto	Tự động	action
+Hide	Ẩn	action
+Replay	Xem lại	action
+End Replay	Kết thúc xem lại	action
+Display	Hiển thị	settings
+Windowed	Cửa sổ	settings
+Fullscreen	Toàn màn hình	settings		Full Screen
+Borderless	Không viền	settings
+Resolution	Độ phân giải	settings
+Text Speed	Tốc độ chữ	settings
+Language	Ngôn ngữ	settings
+Gameplay	Lối chơi	settings
+Controls	Điều khiển	settings
+Master Volume	Âm lượng tổng	settings
+Music Volume	Âm lượng nhạc	settings
+Sound Volume	Âm lượng hiệu ứng	settings		Sound Effects Volume
+Voice Volume	Âm lượng thoại	settings
+Mute All	Tắt toàn bộ âm thanh	settings
+Restore Defaults	Khôi phục mặc định	settings

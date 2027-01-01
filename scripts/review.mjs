@@ -1,12 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { audit, renpyContext, table } from './language-review.mjs';
+import { audit, effectiveGlossary, renpyContext, table } from './language-review.mjs';
 import { fail, json, readJson, readRows, write } from './project-files.mjs';
 import { writeHandoff } from './handoff.mjs';
 import { reviewPlan } from './spec.mjs';
 
 export const reviewCommands = {
+  glossary: '',
   'audit-terms': '', 'audit-relationships': '', 'audit-duplicates': '', 'audit-language': '',
   concordance: '<phrase>', 'review-context': '<renpy-game-dir>', 'review-start': '[baseline.json]',
   'review-record': '<decisions.jsonl>', 'review-status': '', 'review-diff': '[baseline.json]',
@@ -75,7 +76,7 @@ function compare(rows, baseline, issues, previous, states, history, terms) {
     else unresolved.push(entry);
   }
   const changedSources = [...sources].map(en => en.toLowerCase());
-  const relevant = terms.flatMap(t => {
+  const relevant = terms.filter(t => t.match !== 'label').flatMap(t => {
     const names = [t.source, ...(t.aliases || '').split('|')].map(s => s.trim().toLowerCase()).filter(Boolean);
     return names.some(s => changedSources.some(en => en.includes(s))) ? names : [];
   });
@@ -120,7 +121,8 @@ export function review(work, result, command, arg, inheritVi = false) {
     return rows.filter(row => [row.en, row.vi, row.speaker, row.key, row.scene, row.id].some(s =>
       String(s ?? '').toLowerCase().includes(arg.toLowerCase())));
   }
-  const terms = table(work, 'glossary.tsv', ['source', 'vi']);
+  const terms = effectiveGlossary(work, corpus);
+  if (command === 'glossary') return terms;
   const rules = table(work, 'relationships.tsv', ['speaker']);
   const checked = new Set();
   const run = (input, only) => audit(input, terms, rules, only, checked);

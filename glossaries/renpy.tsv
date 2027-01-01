@@ -1,0 +1,12 @@
+source	vi	category	note	aliases
+Q.Save	Lưu nhanh	renpy	Nút trên menu nhanh.	Q. Save
+Q.Load	Tải nhanh	renpy	Nút trên menu nhanh.	Q. Load
+Rollback	Tua ngược	renpy	Lùi về lượt thoại trước.
+Window	Cửa sổ	renpy	Chế độ hiển thị.
+Quick Menu	Menu nhanh	renpy
+Auto-Forward Time	Thời gian tự chuyển thoại	renpy
+Unseen Text	Văn bản chưa đọc	renpy
+After Choices	Sau lựa chọn	renpy
+Transitions	Hiệu ứng chuyển cảnh	renpy
+Save name:	Tên bản lưu:	renpy
+Replay Gallery	Thư viện cảnh	renpy	Danh sách các cảnh có thể xem lại.

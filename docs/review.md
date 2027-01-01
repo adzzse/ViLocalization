@@ -25,6 +25,28 @@ Record each required key as a layer using the same snapshot and evidence format 
 
 ## Rules and context
 
+### Shared UI and gameplay glossary
+
+After batching, run `node scripts/workflow.mjs glossary P` for the effective entries before translating UI. Run `node scripts/workflow.mjs audit-terms P` to compare the draft. Use the existing `--inherit-vi` mode for inherited translations. Each finding includes the source, actual row, expected Vietnamese wording, context and origin. Review findings are suggestions. Neither command changes game text.
+
+Apply the user's latest decision first. Record game-specific choices in P/glossary.tsv. Each game overrides [Ren’Py](../glossaries/renpy.tsv), which overrides [shared gameplay](../glossaries/gameplay.tsv) and [shared UI](../glossaries/ui.tsv). The Ren’Py layer activates for renpy and renpy-game adapters or corpus paths ending in .rpy or .rpyc. A shared alias has its own lookup key. Overriding Settings leaves Preferences intact.
+
+For example, a project can use this tab-separated glossary. Keep the existing columns in a populated project and append the optional `match` column at the end.
+
+```tsv
+source	vi	category	match
+Gallery	Bộ sưu tập	ui	label
+Settings	Tùy chọn	ui	label
+Harbor	Bến Cảng	place	phrase
+```
+
+- `label` compares the entire source and target, ignoring case, extra whitespace and Unicode composition differences. Use it for actions and menus. It applies to text rows without a speaker and skips dialogue and story choices. A reader can set `ui: true` for known UI or `ui: false` to exclude a non-UI text row. Check ambiguous strings manually, especially when the engine provides no UI metadata.
+- `phrase` uses the original terminology check across text types. Only use it for a term shared with dialogue when the wording really applies throughout. With a blank match column, a shared label or an entry categorized ui, menu, settings or action defaults to label. Other local entries retain phrase matching.
+- Prefer short action verbs, noun labels for screens and Vietnamese sentence case. Distinguish Load (Tải), Load Game (Tải bản lưu) and Reload (Tải lại). A menu Gallery can be Thư viện while a building in a story can be phòng tranh. Verify what the Back button does before changing it.
+- Handouts from both export-handoff and review-handoff contain `glossary.effective.json`. The effective glossary participates in review hashes. Recheck stale decisions after changing rules. Select reusable terms after review and keep story names and local exceptions in the project.
+
+### Project rules
+
 Use UTF-8 TSV with one line per rule, no embedded tabs or line breaks. Keep the old glossary header `source vi category note` (tab-separated) or append the columns in [the template](../templates/game/glossary.tsv). The existing `vi` and `category` fields hold the canonical target and entity type. Use one source spelling per row. Separate aliases and forbidden renderings with `|`. Set `policy` to `keep` for exact case, `translate` for case-insensitive target checks, or `context` for ambiguous terms. Record the scope and source IDs in `context` and `evidence`. Set `locked` to `yes` for high priority on direct violations. Case variants remain suggestions. Never replace all matches automatically.
 
 Copy [relationships.tsv](../templates/game/relationships.tsv) into older projects when needed. Use a row per direction. Only `speaker` and at least one check are required. Set `listener` only when the reader supplies that field. Use `scene` for a narrower rule. A blank filter matches all. Use a literal substring of the original condition in `guard`, a substring of the active branch in `condition`, or the special value `shared` for neighboring shared lines. Each populated `self` and `address` field expects one of its pipe-separated phrases. Any `forbidden` phrase triggers review. Prefer forbidden terms alone where omission is natural. Document exceptions in relationships.md.

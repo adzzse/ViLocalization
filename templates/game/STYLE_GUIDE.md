@@ -12,7 +12,7 @@ Ghi quy ước chung ở đây. Tra `relationships.md` để lấy xưng hô the
 
 ## Tên và thuật ngữ
 
-Chốt thuật ngữ trong `glossary.tsv`. Ghi rõ mục nào giữ nguyên, dịch nghĩa hoặc phiên âm. Dùng `chúng ta` khi bao gồm người nghe và `chúng tôi` khi không bao gồm người nghe. Tách giọng thoại, tài liệu và UI.
+Tra `glossary <project>` trước khi dịch. Ghi lựa chọn riêng của game trong `glossary.tsv` để ưu tiên hơn quy ước engine và từ điển chung. Dùng `match=label` cho nhãn UI, `match=phrase` cho thuật ngữ trong câu. Ưu tiên động từ ngắn cho nút, danh từ cho màn hình và viết hoa đầu câu. Ghi rõ mục nào giữ nguyên, dịch nghĩa hoặc phiên âm. Dùng `chúng ta` khi bao gồm người nghe và `chúng tôi` khi không bao gồm người nghe. Tách giọng thoại, tài liệu và UI.
 
 ## Kỹ thuật
 
