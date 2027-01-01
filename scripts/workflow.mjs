@@ -11,6 +11,7 @@ import { pruneBuilds } from './preview-builds.mjs';
 import { decodeUtf8, fail, json, readJson, readRows, withExtractionLock, write } from './project-files.mjs';
 import { compileQaConfig, normalizationWarning, validateLiteralTokens, validateTranslation } from './qa.mjs';
 import { resolvePython } from './python-runtime.mjs';
+import { review, reviewCommands } from './review.mjs';
 
 export { extractFlatJson } from './adapters.mjs';
 export { parseTable } from './engines/flat-json.mjs';
@@ -187,7 +188,7 @@ function appendSelection(work, selection, name, type) {
   return { name, lines: ids.length, appended: true };
 }
 
-function inspect(work, needsWriter = false) {
+function inspect(work, needsWriter = false, inheritVi = false) {
   const { rows: corpus, project, adapter, source } = loadCorpus(work);
   if (needsWriter && !adapter) fail('This project needs an engine-specific rebuild adapter. See docs/workflow.md.');
   const { manifest, expected } = loadManifest(work, corpus);
@@ -201,6 +202,11 @@ function inspect(work, needsWriter = false) {
   }
   const printf = printfIds === undefined ? undefined : new Set(printfIds);
   const edits = loadEdits(work, manifest);
+  if (inheritVi) {
+    for (const { id, vi } of corpus) {
+      if (expected.has(id) && !edits.has(id) && vi.trim()) edits.set(id, vi);
+    }
+  }
   const errors = [];
   const warnings = [];
   const translations = Object.fromEntries(corpus.map(row => [row.id, row.en]));
@@ -442,6 +448,9 @@ const HELP_TEXT = [
   '  prune-builds <project> [--apply]               Preview or apply cleanup of superseded preview builds',
   '  doctor                                         Check Node, Python, vendored tool hashes, and optional backends',
   '',
+  'Language review (optional --inherit-vi for projects with existing corpus translations, see docs/review.md):',
+  ...Object.entries(reviewCommands).map(([name, args]) => '  ' + name + ' <project> ' + args),
+  '',
   'Options:',
   '  --json                                         Format command output as JSON',
   '  -h, --help                                     Show this help message',
@@ -458,6 +467,19 @@ async function main() {
   const [command, input, extra, source] = argv;
   if (command === '-h' || command === '--help') {
     return { output: HELP_TEXT, raw: true };
+  }
+  if (Object.hasOwn(reviewCommands, command)) {
+    const inheritVi = argv.at(-1) === '--inherit-vi';
+    const args = inheritVi ? argv.slice(0, -1) : argv;
+    const usage = reviewCommands[command];
+    if (!args[1] || args.length > (usage ? 3 : 2) || (usage.startsWith('<') && !args[2])) {
+      fail('Usage: workflow.mjs ' + command + ' <project> ' + usage);
+    }
+    const work = path.resolve(input);
+    const run = () => review(work, inspect(work, false, inheritVi).result, command, args[2], inheritVi);
+    const output = ['review-start', 'review-record', 'review-context', 'review-handoff'].includes(command)
+      ? withExtractionLock(work, run) : run();
+    return { output, jsonOutput: true };
   }
   const arity = { init: 2, extract: 2, 'extract-mv': 2, 'extract-engine': 3, 'inspect-unity': 1, batch: 1, 'append-batch': 2, 'export-dialogue': 1, check: 1, status: 1,
     'export-handoff': extra === undefined ? 1 : 2, diff: extra === undefined ? 1 : 2,

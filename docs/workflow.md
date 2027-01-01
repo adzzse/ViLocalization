@@ -13,7 +13,7 @@ Create a project with `node scripts/workflow.mjs init <slug> <source-language>`.
 | Style guide | Document forms of address in both directions, tone, terminology, and proper names | Complete `STYLE_GUIDE.md` for the game |
 | Pilot | Use one continuous scene and UI text with variables or markup. [Verify the pilot statically](#pilot-and-revision-verification) | Verify readback, tokens, and font coverage before bulk translation. Record layout cases for later verification |
 | Translate | Read by scene, preserve source lines, and write JSONL by batch | Each ID has a translation. Record open questions in `followups.md` |
-| QA | Review meaning by scene and run static text and package checks | Record the reviewed material and any display checks awaiting playtest |
+| QA | Follow the [language review and revision workflow](review.md), then run static text and package checks | Record the reviewed material and any display checks awaiting playtest |
 | Build | Run `build` or run `finalize` followed by a custom writer | Structural QA passes, readback matches the final translations, and files outside scope are unchanged |
 | Playtest and patch | If the user chose Yes in `SPEC.md`, test UI, dialogue, save/load, and subtitles on a copy after all approved content is translated | Record the playtest result or that it was skipped, plus original hashes, patch files, and rollback instructions |
 

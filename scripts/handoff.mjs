@@ -96,7 +96,7 @@ function assertOutsideSource(work, output) {
   }
 }
 
-export function writeHandoff(work, output, corpus, manifest, edits) {
+export function writeHandoff(work, output, corpus, manifest, edits, review) {
   assertNewDestination(output);
   const project = fs.realpathSync(work);
   assertOutsideSource(path.resolve(work), output);
@@ -132,6 +132,11 @@ export function writeHandoff(work, output, corpus, manifest, edits) {
       const folder = path.join(stage, 'reference');
       fs.mkdirSync(folder);
       for (const [name, bytes] of reference) fs.writeFileSync(path.join(folder, name), bytes);
+    }
+    if (review) {
+      const folder = path.join(stage, 'review');
+      fs.mkdirSync(folder);
+      for (const [name, bytes] of review) fs.writeFileSync(path.join(folder, name), bytes);
     }
     assertNewDestination(destination);
     fs.renameSync(stage, destination);

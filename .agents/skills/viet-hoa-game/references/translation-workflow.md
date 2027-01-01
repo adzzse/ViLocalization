@@ -20,6 +20,10 @@ After verifying an identity round trip, change one recognizable entry for each w
 
 ## Context and dialogue review
 
+Use the [six review passes and CLI](../../../../docs/review.md). Record voice samples, status, pacing, public and private speech, and changes after story events. Distinguish the speaker, listener and third parties. Check each reachable path with its shared lead-in and response. Never read mutually exclusive lines as consecutive dialogue or infer a player's relationship from the default. Preserve justified exceptions such as roleplay and flashbacks.
+
+Compare nicknames, professions and landmarks with lower-case uses, menus, map labels, quest conditions, codex, inventory, achievements and gallery instructions. Flag ambiguous matches for human review. Read the Vietnamese on its own, then check idioms, agency, negation, intent, and word order against source. Review the merged text independently before looking at earlier edits. Report automated scans, manual coverage, accepted exceptions and remaining work separately. Regenerate handoff data after the last edit.
+
 Identify speakers from nameplates, events, or face codes when there is evidence. Keep the speaker marked as unknown when uncertain. Preserve scenes, addressees, aliases, and when identities are revealed. Record story context and character profiles in `research_story.md` and `character_bible.md`. Record relationships and forms of address for each pair in `relationships.md`, with IDs or scenes as evidence. Use `STYLE_GUIDE.md` for general conventions and `glossary.tsv` for terminology.
 
 Keep a previous game installment or reference translation supplied by the user read-only. Reuse it only when the original text, speaker, and context match. Resolve terminology conflicts in the glossary before translating. Record unresolved items in `followups.md`.

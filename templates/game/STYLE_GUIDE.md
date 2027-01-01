@@ -26,3 +26,9 @@ Ghi câu gốc, bản dịch đã duyệt, ngữ cảnh và lý do để các l�
 
 | Ngày | Quyết định | ID/cảnh liên quan | Lý do |
 | --- | --- | --- | --- |
+
+## Biên tập tiếng Việt
+
+Đọc riêng lời Việt theo cảnh rồi so lại với nguồn. Xác định ý định, thành ngữ, chủ thể, đối tượng, phủ định và hàm ý. Đảo trật tự hoặc lược đại từ lặp nếu câu vẫn rõ nghĩa. Phân biệt lời kể, độc thoại, đối thoại, hướng dẫn và nhãn giao diện. Ghi các mẫu dịch sát chữ cần tránh cùng ví dụ đã duyệt.
+
+Phân biệt tên riêng với danh từ chung, biệt danh với nghề nghiệp. Ghi biến thể, cách dịch cấm, trường hợp xét ngữ cảnh, bằng chứng và quyết định đã chốt vào `glossary.tsv`. Đối chiếu cả tên hiển thị, bản đồ, lựa chọn, nhật ký, thư viện, vật phẩm và thành tựu.

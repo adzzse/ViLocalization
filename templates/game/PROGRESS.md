@@ -12,3 +12,5 @@
 - Vướng mắc và câu hỏi — Xem `followups.md`.
 
 Khi tiếp tục, đối chiếu `project.json`, corpus, `B/manifest.json` và `E/`. Chạy `status` trước khi dịch các lô còn thiếu.
+- Hiệu đính — Dẫn đến sổ review/ledger.json, báo cáo quality-report và mã snapshot tương ứng. Lấy tiến độ hiện tại bằng review-status.
+- Rà soát độc lập — Ghi phạm vi đã đọc, bản nền, danh sách cảnh báo còn mở, kết quả kiểm tra hồi quy và bằng chứng kiểm tra gói.

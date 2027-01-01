@@ -1,6 +1,8 @@
 import * as fs from 'node:fs';
 import path from 'node:path';
-import { ROOT, initProject, extractFlatJson, buildBatches, build } from './workflow.mjs';
+import assert from 'node:assert/strict';
+import { ROOT, initProject, extractFlatJson, buildBatches, build, inspectProject } from './workflow.mjs';
+import { review } from './review.mjs';
 
 const base = path.join(ROOT, '.codex/task-state');
 fs.mkdirSync(base, { recursive: true });
@@ -10,3 +12,11 @@ console.log(extractFlatJson(work, path.join(ROOT, 'examples/flat-json/strings.en
 buildBatches(work);
 fs.copyFileSync(path.join(ROOT, 'examples/flat-json/b001_text.part01.jsonl'), path.join(work, 'E/b001_text.part01.jsonl'));
 console.log(build(work));
+fs.appendFileSync(path.join(work, 'glossary.tsv'), 'crystals\ttinh thể\titem\n');
+const project = inspectProject(work);
+review(work, project, 'review-start');
+const quality = review(work, project, 'quality-report');
+assert.equal(quality.layers.terminology, 'PASS');
+assert.equal(quality.layers.runtime, 'NOT_RUN');
+assert.equal(quality.counts.unreviewed, 5);
+console.log(quality.layers);
