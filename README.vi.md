@@ -47,7 +47,7 @@ Kết quả ở `projects/my-game/build/strings.vi.json`; nguồn trong `origina
 
 ## Workflow theo engine
 
-Sau `init`, trích xuất bằng `node scripts/workflow.mjs extract-engine <project> <engine> <source-directory>`. Chạy `batch`, duyệt spec và dịch trong `E/`, rồi dùng `build` để kiểm QA, dựng lại và tạo ZIP trong `build/preview-r<N>/`.
+Sau `init`, trích xuất bằng `node scripts/workflow.mjs extract-engine <project> <engine> <source-directory>`. Chạy `batch`, [tạo và duyệt SPEC theo mẫu](docs/spec.md) với [sở thích dịch chung](translation-preferences.json) rồi dịch trong `E/`, rồi dùng `build` để kiểm QA, dựng lại và tạo ZIP trong `build/preview-r<N>/`.
 
 | `<engine>` | Đầu vào đã hỗ trợ |
 | --- | --- |

@@ -2,6 +2,18 @@
 
 Run commands from the repository root. Replace `P` with the project directory. Review commands print JSON and leave the corpus, translations, SPEC and build output untouched. Keep generated material with the private project. Use a new directory for each handoff.
 
+## Review levels
+
+Use the approved level from the [project SPEC](spec.md). All levels require a translation in context, technical checks, terminology and relationship checks, resolution of findings and package verification. Keep the existing workflow for legacy projects with no structured SPEC.
+
+| Level | Reading and verification | Additional evidence keys |
+| --- | --- | --- |
+| Basic | Review risky scenes and flags. Report the actual sample and remaining unread IDs | None |
+| Standard (default) | Read all scenes, compare branches, check revision regressions and independently review high-risk lines | `branches`, `regression`, `independent-risk` |
+| Deep | Cover the standard checks with a second independent full read and deeper prose editing | `branches`, `regression`, `independent-full`, `editing` |
+
+Record each required key as a layer using the same snapshot and evidence format as semantic and editorial checks. Include the reviewed IDs or scene ranges and the log location. For a genuinely absent feature, document the evidence for its absence. A manual attestation is only as reliable as the recorded review. Check `reviewPlan.pending` and `reviewPlan.status` in quality-report. A pass covers the language review only. Check technical, package and runtime layers separately. A new SPEC invalidates previous snapshot evidence.
+
 ## Six passes
 
 1. Translate by scene from source, preserving intent, speaker, listener, third parties, technical tokens and choice consequences. Mark uncertain IDs. Follow the existing [pilot and translation workflow](workflow.md).

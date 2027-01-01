@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { audit, renpyContext, table } from './language-review.mjs';
 import { fail, json, readJson, readRows, write } from './project-files.mjs';
 import { writeHandoff } from './handoff.mjs';
+import { reviewPlan } from './spec.mjs';
 
 export const reviewCommands = {
   'audit-terms': '', 'audit-relationships': '', 'audit-duplicates': '', 'audit-language': '',
@@ -126,7 +127,10 @@ export function review(work, result, command, arg, inheritVi = false) {
   if (command.startsWith('audit-')) return run(rows, command.slice(6)).map(item => ({ ...item, row: byId.get(item.id) }));
   const policy = digest([terms, rules, ...['STYLE_GUIDE.md', 'relationships.md', 'character_bible.md'].map(name =>
     fs.existsSync(file(name)) ? fs.readFileSync(file(name), 'utf8') : '')]);
-  const snapshot = digest([rows, policy, readJson(file('qa.json')), inheritVi, translated]);
+  const plan = reviewPlan(work, corpus);
+  const inputs = [rows, policy, readJson(file('qa.json')), inheritVi, translated];
+  if (plan) inputs.push(fs.readFileSync(file('SPEC.md'), 'utf8'));
+  const snapshot = digest(inputs);
   const hashes = new Map(rows.map((row, i) => {
     const neighbors = row.scene ? rows.slice(Math.max(0, i - 3), i + 4)
       .filter(r => r.file === row.file && r.scene === row.scene).map(r => r.vi) : [];
@@ -166,7 +170,7 @@ export function review(work, result, command, arg, inheritVi = false) {
       const at = new Date().toISOString();
       if ((layer || ['flagged', 'accepted'].includes(status)) && (typeof reason !== 'string' || !reason.trim())) fail('Supply a reason.');
       if (layer) {
-        if (!['package', 'runtime', 'semantic', 'editorial'].includes(layer) || input.snapshot !== snapshot ||
+        if (!['package', 'runtime', 'semantic', 'editorial', ...(plan?.required ?? [])].includes(layer) || input.snapshot !== snapshot ||
             !['PASS', 'FAILED', 'NEEDS_REVIEW'].includes(status)) fail('Invalid layer or stale snapshot.');
         ledger.entries.push({ layer, snapshot, status, reason, at });
       } else {
@@ -196,7 +200,7 @@ export function review(work, result, command, arg, inheritVi = false) {
   const layerStatus = (layer, configured) => !configured ? 'NOT_RUN' :
     open.some(i => i.layer === layer) ? 'NEEDS_REVIEW' : 'PASS';
   const evidence = Object.fromEntries(ledger.entries.filter(e => e.layer && e.snapshot === snapshot).map(e => [e.layer, e]));
-  const complete = started && !status.next && translated === total && !open.some(i => i.layer === 'manual');
+  const complete = started && (plan?.level === 'basic' || !status.next) && translated === total && !open.some(i => i.layer === 'manual');
   const manual = layer => evidence[layer]?.status ?? (started ? 'NEEDS_REVIEW' : 'NOT_RUN');
   const layers = {
     coverage: translated === total ? 'PASS' : 'FAILED',
@@ -213,6 +217,13 @@ export function review(work, result, command, arg, inheritVi = false) {
   const quality = { snapshot, inheritVi, layers, evidence, total, translated, errors: errors.length, warnings: warnings.length,
     firstErrors: errors.slice(0, 10), firstWarnings: warnings.slice(0, 10),
     counts: status.counts, stale: status.stale, next: status.next, automated: issues.length, open: open.length, byLayer };
+  if (plan) {
+    const pending = plan.required.filter(key => evidence[key]?.status !== 'PASS');
+    const failed = plan.required.some(key => evidence[key]?.status === 'FAILED');
+    const done = plan.approved && complete && !pending.length && !open.length &&
+      layers.semantic === 'PASS' && layers.editorial === 'PASS';
+    quality.reviewPlan = { ...plan, pending, status: failed ? 'FAILED' : done ? 'PASS' : 'NEEDS_REVIEW' };
+  }
   if (command === 'quality-report') return quality;
   if (translated !== total) fail('Restore missing translations before review handoff.');
   const files = new Map();

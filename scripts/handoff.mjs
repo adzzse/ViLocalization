@@ -1,9 +1,9 @@
 import * as fs from 'node:fs';
 import path from 'node:path';
 import { decodeUtf8, fail } from './project-files.mjs';
+import { specCommand } from './spec.mjs';
 
 const columns = ['id', 'scene_or_group', 'speaker', 'source', 'vi'];
-const specTemplate = new URL('../templates/game/SPEC.md', import.meta.url);
 
 function tsvField(value) {
   const text = String(value ?? '');
@@ -103,10 +103,11 @@ export function writeHandoff(work, output, corpus, manifest, edits, review) {
   const destination = destinationPath(output);
   assertOutsideSource(project, destination);
   const spec = fs.readFileSync(path.join(project, 'SPEC.md'));
+  const specData = optionalFile(path.join(project, 'spec.json'));
+  if (specData && JSON.parse(decodeUtf8(specData)).renderedHash) specCommand(project, 'spec-check', undefined, corpus);
   const specText = decodeUtf8(spec);
-  const placeholders = fs.readFileSync(specTemplate, 'utf8').match(/<[^<>\r\n]+>/g) ?? [];
   const warnings = [];
-  if (!specText.trim() || placeholders.some(placeholder => specText.includes(placeholder))) {
+  if (!specText.trim() || /\{\{[\w.]+\}\}|<game và phiên bản>|<chờ người dùng chọn>/u.test(specText)) {
     warnings.push('SPEC.md is blank or still contains template placeholders.');
   }
   const reference = references(project);
@@ -118,6 +119,7 @@ export function writeHandoff(work, output, corpus, manifest, edits, review) {
     const translation = path.join(stage, 'translation');
     fs.mkdirSync(translation);
     fs.writeFileSync(path.join(stage, 'SPEC.md'), spec);
+    if (specData) fs.writeFileSync(path.join(stage, 'spec.json'), specData);
     let rows = 0;
     for (const batch of manifest) {
       const lines = [columns.join('\t')];

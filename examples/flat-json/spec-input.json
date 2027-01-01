@@ -1,0 +1,76 @@
+{
+  "fields": {
+    "game": "Bản mẫu thu thập tinh thể",
+    "version": "1.0",
+    "engine": "Bảng JSON phẳng, chưa xác định engine",
+    "platform": "Tệp UTF-8 độc lập",
+    "genre": "Mẫu giao diện và hướng dẫn",
+    "setting": "Màn chơi thu thập vật phẩm",
+    "story": "Người chơi được chào khi vào màn. Mục tiêu là thu thập tinh thể. Hướng dẫn chỉ cách tiến lên và mở cửa.",
+    "dialogue": "Một câu chào có tên người chơi, chưa có bằng chứng về nhánh quan hệ.",
+    "complexity": "Thấp. Cần giữ biến, mốc thời gian và phím điều khiển.",
+    "source": "Tiếng Anh, bản duy nhất được cung cấp",
+    "locales": "Tiếng Anh",
+    "scope": "Dịch năm chuỗi có chữ trong bảng. Giữ nguyên khóa trống.",
+    "excluded": "Không có tệp chạy, ảnh hoặc video để kiểm kê.",
+    "reference": "Chưa có bản Việt hóa.",
+    "sample": "Không áp dụng",
+    "accuracy": "Không áp dụng",
+    "consistency": "Không áp dụng",
+    "defects": "Không có bản cũ để kiểm tra.",
+    "strategy": "Dịch mới từ tiếng Anh.",
+    "feasibility": "Có thể xuất bảng dịch riêng. Chưa xác minh cách game nạp tệp.",
+    "roundtrip": "Đọc bảng theo khóa, giữ nguyên chuỗi rỗng và kiểm tra vòng đọc ghi khi trích xuất.",
+    "locale": "Xuất bản sao JSON. Không sửa cài đặt game.",
+    "font": "Không có tài nguyên font trong mẫu.",
+    "impact": "Bảng độc lập, chưa xác định ảnh hưởng đến giao diện và lưu/tải.",
+    "runtime": "Kiểm tra dấu, độ rộng nhãn và số ô lưu khi có bản chạy được.",
+    "examples": "Dùng “tinh thể” cho crystals. Giữ nguyên {COUNT}, {PLAYER} và [interact]."
+  },
+  "inventory": [
+    [
+      "Nút và hộp thoại",
+      2,
+      "Thuộc văn bản khác"
+    ],
+    [
+      "Hướng dẫn và câu chào",
+      3,
+      "Thuộc văn bản khác"
+    ]
+  ],
+  "risks": [
+    [
+      "Tên người chơi có thể dài",
+      "Trung bình",
+      "Kiểm tra ngắt dòng nếu có bản chạy được."
+    ]
+  ],
+  "questions": {
+    "scope": {
+      "reason": "Năm chuỗi nằm cùng bảng và có thể đọc lại theo khóa.",
+      "options": [
+        "Dịch đủ năm chuỗi.",
+        "Chỉ dịch nút và hộp thoại."
+      ],
+      "recommend": "a"
+    },
+    "locale": {
+      "reason": "Chưa biết đường nạp locale của game.",
+      "options": [
+        "Xuất bảng JSON riêng.",
+        "Chờ xác minh cơ chế nạp trước khi tạo gói."
+      ],
+      "recommend": "a"
+    },
+    "style": {
+      "reason": "Lệnh điều khiển và lời chào cần ngắn, dễ hiểu.",
+      "options": [
+        "Theo quy ước mục 4.",
+        "Dùng giọng trang trọng cho lời chào và hướng dẫn."
+      ],
+      "recommend": "a"
+    }
+  },
+  "playtestRecommend": "b"
+}

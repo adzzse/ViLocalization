@@ -1,0 +1,13 @@
+{
+  "style": "Tiếng Việt tự nhiên, trung thành với nghĩa, hàm ý và cá tính nhân vật.",
+  "names": "Giữ nguyên tên nhân vật và biệt danh dùng như tên riêng. Dịch chức danh thông thường.",
+  "places": "Giữ nguyên địa danh. Phân biệt nơi có tên với danh từ chung. Dùng quy ước dự án cho quốc gia và châu lục.",
+  "factions": "Xét theo bối cảnh từng game đối với tổ chức, phe phái và chủng tộc.",
+  "gameplay": "Việt hóa thuật ngữ gameplay, vật phẩm có nghĩa mô tả và tên nhiệm vụ. Xét tên kỹ năng theo hệ thống game.",
+  "address": "Theo quan hệ, thời điểm và từng nhánh. Giữ biến tên, giới tính và vai do người chơi chọn. Lược đại từ khi chưa rõ vai.",
+  "honorifics": "Xét theo văn hóa, quan hệ và vai trò của kính ngữ trong nguyên tác.",
+  "tone": "Giữ mức độ trực diện, sắc thái và mức trang trọng của nguyên tác.",
+  "conventions": "Giữ giá trị số, đơn vị và tiền tệ. Thống nhất ngày tháng, viết hoa, tiếng động, tiếng cười, ngập ngừng, thành ngữ và chơi chữ theo ngữ cảnh.",
+  "reuse": "Đánh giá độ phủ và chất lượng mẫu trước khi quyết định tái sử dụng.",
+  "review": "standard"
+}

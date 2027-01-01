@@ -21,11 +21,11 @@ Install or release only within the current request. Keep the game closed while r
 
 ## Approve the spec before translating
 
-`init` copies the [spec template](../templates/game/SPEC.md) into `SPEC.md`. For a new game or when expanding the scope, prepare the source and share `SPEC.md` with `dialogue.source.txt` if dialogue is available. If the game only has other types of text, share the list of source batches. Document any text you could not extract and why.
+Follow the [fixed SPEC workflow](spec.md). `init` prepares `spec.json` with shared Translation Preferences. Populate the fields, run `spec-render` and `spec-check`, and use the generated document and chat presentation unchanged. For a new game or when expanding the scope, prepare the source and share `SPEC.md` with `dialogue.source.txt` if dialogue is available. If the game only has other types of text, share the list of source batches. Document any text you could not extract and why.
 
 Wait for the user to approve the submitted spec before translating the pilot or writing translations to `E/`. Record the date, approved scope, language slot, and user decisions in `PROGRESS.md`. Reuse those decisions within the approved scope. Share an updated spec for approval before implementing changes to the approved scope, locale strategy, or user decisions.
 
-Include a user decisions section in every spec. Ask one or more questions, explain why each decision matters, and give at least two lettered options per question. Mark the recommended option with `[recommend]` and briefly explain why it fits the game. Record the user's choices separately in the spec. Ask whether the agent may playtest after translation is complete, with explicit Yes and No options. If a Vietnamese option in Preferences is proposed, ask for explicit approval of that UI change. Approval of a Vietnamese locale alone does not authorize adding the Preferences option.
+Keep the five standard decisions and include only applicable conditional questions. Explain why each decision matters and give at least two lettered options per question. Mark the recommended option with `[recommend]` and briefly explain why it fits the game. Record the user's choices using `spec-approve` and check them with `spec-check <project> --approved`. Ask whether the agent may playtest after translation is complete, with explicit Yes and No options. If a Vietnamese option in Preferences is proposed, ask for explicit approval of that UI change. Approval of a Vietnamese locale alone does not authorize adding the Preferences option.
 
 Propose adding a Vietnamese language slot when the engine supports extending its locales. If reusing an existing slot, document which one will be replaced and the effects on other languages, the UI, and save/load. Record open questions and the small tests needed to resolve them. Keep detailed commands, hashes, and evidence in `ENGINE.md` and track progress in `PROGRESS.md`.
 
@@ -48,7 +48,7 @@ node scripts/workflow.mjs export-handoff projects/my-game
 node scripts/workflow.mjs --json export-handoff projects/my-game D:/handoff/my-game-review
 ```
 
-The default folder is `projects/my-game/handoff/`. Choose a new destination for a later export. Each package contains a copy of `SPEC.md` and one UTF-8 TSV with BOM per batch under `translation/`. The exporter fills `vi` from the current revisions and includes a transcript and glossary when they contain data. If the spec is blank or contains template placeholders, the command reports a warning and still exports the package.
+The default folder is `projects/my-game/handoff/`. Choose a new destination for a later export. Each package contains a copy of `SPEC.md`, its `spec.json` when present, and one UTF-8 TSV with BOM per batch under `translation/`. The exporter fills `vi` from the current revisions and includes a transcript and glossary when they contain data. If the spec is blank or contains template placeholders, the command reports a warning and still exports the package.
 
 In Excel or Google Sheets, import the TSV with tab as the delimiter and the columns treated as text. Keep `id` and `source` as supplied and enter translations in `vi`. Return one TSV per batch. Rows and columns can be reordered with the headers and IDs intact.
 

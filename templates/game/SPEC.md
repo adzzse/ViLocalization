@@ -1,41 +1,108 @@
-# Spec Việt hóa — \<game và phiên bản>
+# SPEC Việt hóa — {{game}} · {{version}}
 
-## Khảo sát
+## 1. Tổng quan game
 
-- **Engine game** — \<tên và phiên bản engine>
-- **Môi trường** — \<hệ điều hành hoặc nền tảng đã xác định>
-- **Nguyên văn dùng để dịch** — \<ngôn ngữ nguồn>
-- **Ngôn ngữ game đã có** — \<liệt kê locale. Với bản tham chiếu đã khảo sát, ghi tỷ lệ có đối chiếu và tỷ lệ đạt trong mẫu đã rà, kèm số dòng, cảnh và một ví dụ nếu có nhận xét đáng chú ý. Ghi chưa đánh giá nếu thiếu dữ liệu>
-- **Phạm vi** — Đã trích **\<tổng số> mục**. \<nêu ngắn cách tính các cột nếu cần>
+| Thuộc tính | Kết quả khảo sát |
+| --- | --- |
+| Engine và phiên bản | {{engine}} |
+| Môi trường | {{platform}} |
+| Thể loại | {{genre}} |
+| Bối cảnh | {{setting}} |
+| Tóm tắt cốt truyện | {{story}} |
+| Đặc điểm hội thoại và phân nhánh | {{dialogue}} |
+| Độ phức tạp ngôn ngữ | {{complexity}} |
+| Ngôn ngữ nguồn và lý do chọn | {{source}} |
+| Các ngôn ngữ hiện có | {{locales}} |
 
-| Nguồn | Mục thoại và lời dẫn | Khóa chuỗi |
-| --- | ---: | ---: |
-| \<chương, phần hoặc tệp nguồn> | \<số> | \<số> |
-| \<nhóm UI, tên nhân vật hoặc dữ liệu khác> | \<số> | \<số> |
-| **Tổng** | **\<số>** | **\<số>** |
+## 2. Phạm vi và dữ liệu cần dịch
 
-\<Điều chỉnh nhóm và cột theo dữ liệu game. Ghi dưới bảng phần ngoài phạm vi hoặc chưa kiểm kê, như chữ động, UI ngoài template, phụ đề, chữ trong ảnh hoặc video.>
+### 2.1. Kiểm kê văn bản
 
-## Độ khả thi và ô ngôn ngữ
+| Loại nội dung | Số mục | Trạng thái |
+| --- | ---: | --- |
+{{inventory}}
+| **Tổng trong corpus** | **{{total}}** | Theo ID có nguyên văn |
 
-- **Đánh giá**: **\<Khả thi / Cần xác minh / Đang vướng>** \<đường trích xuất và nạp bản dịch, bằng chứng ngắn và giới hạn engine đã gặp>
-  - \<Kết quả kiểm tra glyph tiếng Việt của font gốc hoặc font dùng ở locale khác. Nêu font nên giữ hoặc dự kiến dùng và lý do.>
-- **Ảnh hưởng**: \<đề xuất thêm locale hay dùng lại một locale, ngôn ngữ bị thay nếu có, thay đổi giao diện và hành vi chọn ngôn ngữ. Nêu những gì cần kiểm tra về đổi ngôn ngữ, khởi động lại và lưu/tải nếu playtest được duyệt.>
+| Chỉ số | Kết quả |
+| --- | --- |
+| Ký tự nguồn | {{characters}} |
+| Lượt lặp sau lần đầu | {{duplicates}} |
+| Mục có biến hoặc thẻ được nhận diện | {{tokens}} |
+| Mã người nói và cảnh | {{speakers}} |
+| Có sẵn / còn thiếu trong cột vi | {{coverage}} |
+| Phạm vi đề xuất | {{scope}} |
+| Chưa kiểm kê hoặc ngoài phạm vi | {{excluded}} |
 
-## Các nội dung cần quyết định
+### 2.2. Đánh giá bản dịch có sẵn
 
-Ghi từ một câu hỏi trở lên. Đánh số câu hỏi và dùng tiêu đề ngắn. Với mỗi câu, giải thích lý do, đưa ít nhất hai lựa chọn có ký hiệu a, b, c… và gắn nhãn `[recommend]` cho phương án được đề xuất, kèm lý do ngắn. Điều chỉnh đề xuất theo game và ghi riêng lựa chọn do người dùng duyệt. Bỏ dòng hướng dẫn này trong spec đã điền.
+| Tiêu chí | Kết quả và bằng chứng |
+| --- | --- |
+| Bản tham chiếu và độ phủ | {{reference}} |
+| Số dòng, cảnh và tỷ lệ đạt trong mẫu | {{sample}} |
+| Độ chính xác và độ tự nhiên | {{accuracy}} |
+| Xưng hô và thuật ngữ | {{consistency}} |
+| Lỗi kỹ thuật | {{defects}} |
+| Khả năng tái sử dụng và phương án | {{strategy}} |
 
-### 1. Thêm tùy chọn Tiếng Việt vào Preferences (hoặc setting)?
+## 3. Đánh giá kỹ thuật
 
-- **Lý do:** \<game có mục chọn ngôn ngữ ở đâu, việc thêm lựa chọn sẽ đổi giao diện thế nào>
-- **a. Có** `[recommend]` \<nêu vị trí sẽ thêm tùy chọn và cách người chơi bật hoặc đổi ngôn ngữ>
-- **b. Không** Giữ giao diện cài đặt hiện tại. \<nêu cách bật tiếng Việt khả thi cho game này. Nếu dùng lại một locale, ghi rõ chọn mục nào để thấy tiếng Việt và bản dịch gốc nào sẽ bị thay. Nếu chưa có phương án đã xác minh, ghi điểm cần làm rõ.>
-- **Lựa chọn đã duyệt**: \<chờ người dùng chọn>
+### 3.1. Khả thi và ô ngôn ngữ
 
-### 2. Cho phép playtest sau khi dịch xong toàn bộ phạm vi đã duyệt?
+| Hạng mục | Kết quả và phương án |
+| --- | --- |
+| Độ khả thi và giới hạn | {{feasibility}} |
+| Trích xuất, ghi lại và bằng chứng đọc lại | {{roundtrip}} |
+| Đường nạp và ô ngôn ngữ | {{locale}} |
+| Font và độ phủ dấu tiếng Việt | {{font}} |
+| Ảnh hưởng đến UI, ngôn ngữ khác, khởi động lại và lưu/tải | {{impact}} |
+| Hành vi cần kiểm tra trên bản sao | {{runtime}} |
 
-- **Lý do:** \<nêu các hành vi cần xác minh trên bản sao game>
-- **a. Có** `[recommend]` Agent được playtest trên bản sao sau khi kiểm kê đủ và dịch xong toàn bộ nội dung trong phạm vi đã duyệt.
-- **b. Không** Agent thực hiện QA tĩnh, kiểm tra gói và ghi nhận rằng playtest chưa được thực hiện.
-- **Lựa chọn đã duyệt**: \<chờ người dùng chọn>
+### 3.2. Rủi ro
+
+| Rủi ro | Mức độ | Cách xử lý |
+| --- | --- | --- |
+{{risks}}
+
+## 4. Định hướng bản dịch
+
+| Nhóm | Quy ước đề xuất |
+| --- | --- |
+| Văn phong | {{pref.style}} |
+| Tên nhân vật, biệt danh và chức danh | {{pref.names}} |
+| Địa danh, quốc gia và châu lục | {{pref.places}} |
+| Tổ chức, phe phái và chủng tộc | {{pref.factions}} |
+| Gameplay, vật phẩm, kỹ năng và nhiệm vụ | {{pref.gameplay}} |
+| Xưng hô và vai tùy chỉnh | {{pref.address}} |
+| Kính ngữ và hậu tố | {{pref.honorifics}} |
+| Sắc thái ngôn ngữ | {{pref.tone}} |
+| Quy ước khác | {{pref.conventions}} |
+| Bản dịch cũ | {{pref.reuse}} |
+| Ví dụ và ngoại lệ của game | {{examples}} |
+
+Lựa chọn đã duyệt ở mục 6 được ưu tiên nếu khác với đề xuất.
+
+## 5. Kế hoạch kiểm soát chất lượng
+
+### 5.1. Mức hiệu đính
+
+**Mức áp dụng** — {{level}}
+
+| Công việc | Cơ bản | Tiêu chuẩn | Chuyên sâu |
+| --- | :---: | :---: | :---: |
+| Dịch theo ngữ cảnh, rà kỹ thuật, thuật ngữ và xưng hô | Có | Có | Có |
+| Đọc lại toàn bộ theo cảnh, đối chiếu nhánh và kiểm tra hồi quy | — | Có | Có |
+| Rà độc lập các mục rủi ro | — | Có | Có |
+| Đọc độc lập toàn bộ lần hai và biên tập sâu | — | — | Có |
+
+### 5.2. Tiêu chí nghiệm thu
+
+- Dịch đủ ID trong phạm vi đã duyệt và ghi rõ phần chưa thể xác minh.
+- Xử lý lỗi kỹ thuật, kiểm tra thuật ngữ đã khóa, giải quyết vấn đề xưng hô hoặc ghi ngoại lệ có bằng chứng.
+- Hoàn thành mức hiệu đính đã chọn, báo cáo riêng từng lớp chất lượng và đọc lại gói đầu ra.
+- Chỉ playtest trên bản sao sau khi dịch đủ phạm vi và có lựa chọn cho phép. Cài đặt hoặc phát hành cần yêu cầu riêng.
+
+## 6. Các quyết định cần người dùng duyệt
+
+**Trạng thái** — {{status}}
+
+{{questions}}

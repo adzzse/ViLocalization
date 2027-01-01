@@ -12,6 +12,7 @@ import { decodeUtf8, fail, json, readJson, readRows, withExtractionLock, write }
 import { compileQaConfig, normalizationWarning, validateLiteralTokens, validateTranslation } from './qa.mjs';
 import { resolvePython } from './python-runtime.mjs';
 import { review, reviewCommands } from './review.mjs';
+import { initSpec, specCommand } from './spec.mjs';
 
 export { extractFlatJson } from './adapters.mjs';
 export { parseTable } from './engines/flat-json.mjs';
@@ -29,6 +30,7 @@ export function initProject(slug, language, base = path.join(ROOT, 'projects')) 
   fs.mkdirSync(base, { recursive: true });
   fs.mkdirSync(work); // An existing project must never be replaced.
   fs.cpSync(path.join(ROOT, 'templates/game'), work, { recursive: true });
+  initSpec(work, language);
   for (const folder of ['original', 'E', 'build']) fs.mkdirSync(path.join(work, folder));
   write(path.join(work, 'project.json'), json({ name: slug, source_language: language, target_language: 'vi', adapter: null }));
   return work;
@@ -429,6 +431,10 @@ const HELP_TEXT = [
   '',
   'Commands:',
   '  init <slug> <source-language>                  Create a new game project under projects/<slug>',
+  '  spec-init <project>                            Prepare spec.json for a legacy project without replacing SPEC.md',
+  '  spec-render <project>                          Generate the canonical SPEC.md from spec.json and corpus',
+  '  spec-check <project> [--approved]              Verify exact layout, content and optionally approval',
+  '  spec-approve <project> "1a 2b ..."             Record the user’s explicit choices after spec-check',
   '  extract <project> <flat-json>                  Extract a flat UTF-8 JSON string table',
   '  extract-engine <project> <engine> <source-dir> Extract using an engine adapter (mv, mz, wolf-rpg, renpy, renpy-game, godot, unity, unity-game)',
   '  extract-mv <project> <www-directory>           Legacy alias for: extract-engine <project> mv <www-directory>',
@@ -467,6 +473,17 @@ async function main() {
   const [command, input, extra, source] = argv;
   if (command === '-h' || command === '--help') {
     return { output: HELP_TEXT, raw: true };
+  }
+  if (['spec-init', 'spec-render', 'spec-check', 'spec-approve'].includes(command)) {
+    const needsArg = command === 'spec-approve' || (command === 'spec-check' && extra === '--approved');
+    if (!input || argv.length !== (needsArg ? 3 : 2)) fail('See workflow.mjs --help for SPEC command arguments.');
+    const work = path.resolve(input);
+    const run = () => {
+      if (command !== 'spec-init') return specCommand(work, command, extra);
+      initSpec(work, readJson(path.join(work, 'project.json')).source_language);
+      return { file: path.join(work, 'spec.json') };
+    };
+    return { output: command === 'spec-check' ? run() : withExtractionLock(work, run), jsonOutput: true };
   }
   if (Object.hasOwn(reviewCommands, command)) {
     const inheritVi = argv.at(-1) === '--inherit-vi';

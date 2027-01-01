@@ -48,7 +48,7 @@ The output is `projects/my-game/build/strings.vi.json`. The source remains intac
 
 ## Engine workflow
 
-After `init`, extract text with `node scripts/workflow.mjs extract-engine <project> <engine> <source-directory>`. Run `batch`, approve the spec, and translate in `E/`. Then run `build` to check QA, rebuild the output, and create a ZIP in `build/preview-r<N>/`.
+After `init`, extract text with `node scripts/workflow.mjs extract-engine <project> <engine> <source-directory>`. Run `batch`, [generate and approve the standard SPEC](docs/spec.md) using [shared Translation Preferences](translation-preferences.json), and translate in `E/`. Then run `build` to check QA, rebuild the output, and create a ZIP in `build/preview-r<N>/`.
 
 | `<engine>` | Supported input |
 | --- | --- |
